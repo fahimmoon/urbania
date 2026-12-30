@@ -1178,49 +1178,28 @@ export function buildNorthAndSouthGrounds(raw: THREE.Group, mats: WhiteHouseMate
     addBox(raw, cx - 0.12, cx + 0.12, 0.038, 0.043, -2.05, -0.75, mats.markingWhite, false, false, false);
   }
 
-  // Flanking White Limestone Areaway Retaining Walls, Wrought-Iron Security Railings, Sidewalk Aprons & Bollards
-  const picketPositions: [number, number][] = [];
+  // Flanking White Limestone Areaway Retaining Walls & Wrought-Iron Security Railings (flush with portico edge z = 6.75m, clear of carriage lane)
   const bollardPositions: [number, number][] = [];
   for (const side of [-1, 1]) {
     const xInner = side > 0 ? 4.05 : -9.6;
     const xOuter = side > 0 ? 9.6 : -4.05;
-    addBox(raw, xInner, xOuter, 0.0, 0.04, 5.3, 7.9, mats.areawayStone, false, true, true);
-    addBox(raw, xInner, xOuter, 0.04, 0.54, 7.78, 8.02, mats.limestone);
-    addBox(raw, xInner, xOuter, 0.54, 0.62, 7.75, 8.05, mats.limestone);
+    addBox(raw, xInner, xOuter, 0.0, 0.04, 5.3, 6.82, mats.areawayStone, false, true, true);
+    addBox(raw, xInner, xOuter, 0.04, 0.54, 6.58, 6.82, mats.limestone);
+    addBox(raw, xInner, xOuter, 0.54, 0.62, 6.55, 6.85, mats.limestone);
     const pierX = side * 4.26;
-    addBox(raw, pierX - 0.21, pierX + 0.21, 0.04, 0.72, 7.69, 8.11, mats.limestone);
-    // Sidewalk apron + corner flare closing any grass sliver to curved footpath
-    addBox(raw, xInner, xOuter, 0.0, 0.06, 7.9, 9.6, mats.travertine, false, true, true);
-    const flareX0 = side > 0 ? 9.5 : -10.8;
-    const flareX1 = side > 0 ? 10.8 : -9.5;
-    addBox(raw, flareX0, flareX1, 0.0, 0.04, 8.05, 9.5, mats.travertine, false, true, false);
+    addBox(raw, pierX - 0.21, pierX + 0.21, 0.04, 0.72, 6.49, 6.91, mats.limestone);
 
     // Classical black wrought-iron security railing atop retaining wall (y = 0.62..1.24m)
     const railX0 = side > 0 ? 4.48 : -9.5;
     const railX1 = side > 0 ? 9.5 : -4.48;
-    addBox(raw, railX0, railX1, 0.66, 0.7, 7.88, 7.92, mats.wroughtIron, false, false, false);
-    addBox(raw, railX0, railX1, 1.2, 1.24, 7.88, 7.92, mats.wroughtIron, false, false, false);
-    for (let px = railX0; px <= railX1 + 0.01; px += 0.16) {
-      picketPositions.push([px, 7.9]);
+    addBox(raw, railX0, railX1, 0.66, 0.7, 6.68, 6.72, mats.wroughtIron, false, false, false);
+    addBox(raw, railX0, railX1, 1.2, 1.24, 6.68, 6.72, mats.wroughtIron, false, false, false);
+    for (let px = railX0; px <= railX1 + 0.01; px += 0.22) {
+      addBox(raw, px - 0.014, px + 0.014, 0.62, 1.24, 6.686, 6.714, mats.wroughtIron, false, false, false);
     }
     for (const bx of [4.4, 6.0, 7.6, 9.2]) {
       bollardPositions.push([side * bx, 9.5]);
     }
-  }
-
-  // Batched InstancedMesh vertical pickets for both retaining-wall railings (1 draw call)
-  if (picketPositions.length > 0) {
-    const picketGeo = new THREE.BoxGeometry(0.028, 0.62, 0.028);
-    const picketInst = new THREE.InstancedMesh(picketGeo, mats.wroughtIron, picketPositions.length);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < picketPositions.length; i++) {
-      const [px, pz] = picketPositions[i]!;
-      dummy.position.set(px, 0.93, pz);
-      dummy.updateMatrix();
-      picketInst.setMatrixAt(i, dummy.matrix);
-    }
-    picketInst.instanceMatrix.needsUpdate = true;
-    raw.add(picketInst);
   }
 
   // Add bollards framing East & West pedestrian security gates + Visitors' Plaza curb + Parking entrance

@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Urbania — Official 3D Showcase Trailer</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #111418;
+        font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+        color: #f7f3ea;
+      }
+      #trailer-canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      #shot-fade {
+        position: fixed;
+        inset: 0;
+        background: #0e1116;
+        opacity: 0;
+        pointer-events: none;
+        z-index: 8;
+      }
+      .cinema-bar {
+        position: fixed;
+        left: 0;
+        right: 0;
+        height: 8.5vh;
+        background: #111418;
+        z-index: 10;
+        pointer-events: none;
+      }
+      .cinema-bar.top { top: 0; border-bottom: 1px solid rgba(247, 243, 234, 0.14); }
+      .cinema-bar.bottom { bottom: 0; border-top: 1px solid rgba(247, 243, 234, 0.14); }
+
+      @keyframes titleSlideUp {
+        from { opacity: 0; transform: translateY(14px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
+      #trailer-overlay {
+        position: fixed;
+        left: 5vw;
+        bottom: max(13.5vh, 92px);
+        z-index: 15;
+        pointer-events: none;
+        max-width: min(640px, 88vw);
+      }
+      #start-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: rgba(17, 20, 24, 0.72);
+        cursor: pointer;
+      }
+      #start-screen h2 {
+        margin: 0 0 14px;
+        font-size: clamp(36px, 6vw, 68px);
+        font-weight: 900;
+        letter-spacing: 0.08em;
+        color: #f7f3ea;
+        text-shadow: 0 3px 0 #2c2824;
+      }
+      #btn-start-watch {
+        appearance: none;
+        padding: 12px 26px;
+        border-radius: 12px;
+        background: #c85a32;
+        color: #fff;
+        font-size: 16px;
+        font-weight: 800;
+        border: 2px solid #2c2824;
+        box-shadow: 0 3px 0 #2c2824;
+        cursor: pointer;
+      }
+      @media (max-width: 640px) {
+        #trailer-controls {
+          flex-wrap: wrap;
+          justify-content: center;
+          width: 94vw;
+        }
+        #trailer-overlay {
+          bottom: 132px;
+        }
+      }
+      #trailer-overlay.animate-in {
+        animation: titleSlideUp 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      #trailer-badge {
+        display: inline-block;
+        padding: 4px 11px;
+        border-radius: 6px;
+        background: #c85a32;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        margin-bottom: 10px;
+        border: 1.5px solid #2c2824;
+        box-shadow: 0 2px 0 #2c2824;
+      }
+      #trailer-title {
+        margin: 0;
+        font-size: clamp(34px, 5.2vw, 64px);
+        font-weight: 900;
+        letter-spacing: 0.04em;
+        line-height: 1.02;
+        color: #f7f3ea;
+        text-shadow: 0 3px 0 #2c2824, 0 12px 30px rgba(0, 0, 0, 0.48);
+      }
+      #trailer-sub {
+        margin: 8px 0 0;
+        font-size: clamp(14px, 1.8vw, 19px);
+        font-weight: 600;
+        color: #f7f3ea;
+        text-shadow: 0 2px 0 #2c2824, 0 4px 14px rgba(0, 0, 0, 0.55);
+      }
+      #trailer-end-cta {
+        margin-top: 18px;
+        display: flex;
+        gap: 12px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 320ms ease;
+      }
+      #trailer-end-cta.visible {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .cta-btn {
+        appearance: none;
+        text-decoration: none;
+        padding: 10px 20px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 800;
+        border: 1.5px solid #2c2824;
+        box-shadow: 0 3px 0 #2c2824;
+        cursor: pointer;
+      }
+      .cta-primary { background: #c85a32; color: #fff; }
+      .cta-secondary { background: #f7f3ea; color: #2c2824; }
+
+      #trailer-controls {
+        position: fixed;
+        left: 50%;
+        bottom: 2vh;
+        transform: translateX(-50%);
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 12px;
+        border-radius: 12px;
+        background: #f7f3ea;
+        color: #2c2824;
+        border: 1.5px solid #2c2824;
+        box-shadow: 0 2px 0 #2c2824;
+      }
+      .t-btn {
+        appearance: none;
+        background: #ebe4d5;
+        color: #2c2824;
+        border: 1.5px solid #2c2824;
+        border-radius: 8px;
+        padding: 5px 9px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .t-btn:hover { background: #fffdf8; }
+      .chapter-dot {
+        appearance: none;
+        background: #ebe4d5;
+        color: #2c2824;
+        border: 1px solid #2c2824;
+        border-radius: 6px;
+        padding: 3px 6px;
+        font-size: 10px;
+        font-weight: 800;
+        cursor: pointer;
+      }
+      .chapter-dot:hover { background: #c85a32; color: #fff; }
+      #ctrl-scrub {
+        width: clamp(110px, 22vw, 280px);
+        accent-color: #c85a32;
+        cursor: pointer;
+      }
+      #ctrl-time {
+        font-size: 12px;
+        font-weight: 700;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="trailer-canvas"></div>
+    <div id="shot-fade"></div>
+    <div class="cinema-bar top"></div>
+    <div class="cinema-bar bottom"></div>
+
+    <div id="start-screen">
+      <h2>URBANIA</h2>
+      <button id="btn-start-watch" type="button">▶ Click to watch</button>
+    </div>
+
+    <div id="trailer-overlay" class="animate-in">
+      <div id="trailer-badge">ACT I · CAPITAL DAWN</div>
+      <h1 id="trailer-title">URBANIA</h1>
+      <p id="trailer-sub">Modern Wood &amp; Stone 3D City Builder</p>
+      <div id="trailer-end-cta">
+        <a class="cta-btn cta-primary" href="./index.html">Play Urbania</a>
+        <button id="ctrl-replay" class="cta-btn cta-secondary" type="button">↻ Replay Trailer</button>
+      </div>
+    </div>
+
+    <div id="trailer-controls">
+      <button id="ctrl-play" class="t-btn" type="button">▶ Play</button>
+      <button class="chapter-dot" type="button" data-time="0">I</button>
+      <button class="chapter-dot" type="button" data-time="5.5">II</button>
+      <button class="chapter-dot" type="button" data-time="12">III</button>
+      <button class="chapter-dot" type="button" data-time="19.5">IV</button>
+      <button class="chapter-dot" type="button" data-time="30.5">V</button>
+      <button class="chapter-dot" type="button" data-time="35">VI</button>
+      <input id="ctrl-scrub" type="range" min="0" max="1000" value="0" aria-label="Trailer timeline" />
+      <span id="ctrl-time">00:00 / 00:42</span>
+      <button id="ctrl-mute" class="t-btn" type="button">🔊 Sound</button>
+      <a class="t-btn" href="./index.html" style="text-decoration: none">Game ↗</a>
+    </div>
+
+    <script type="module" src="/src/trailer/main.ts"></script>
+  </body>
+</html>

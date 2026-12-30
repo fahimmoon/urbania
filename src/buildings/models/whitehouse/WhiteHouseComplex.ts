@@ -24,7 +24,10 @@ import { getWhiteHouseMaterials } from './WhiteHouseMaterials';
 /**
  * Modular coordinator for `civic_town_hall_01`: Real White House Complex (78.0m W x 56.0m D).
  */
-export function createWhiteHouseComplex(theme: ThemePreset = URBANIA_THEME): THREE.Group {
+export function createWhiteHouseComplex(
+  theme: ThemePreset = URBANIA_THEME,
+  options?: { includeHelipadMarineOne?: boolean; includeParkedVehicles?: boolean },
+): THREE.Group {
   const mats = getWhiteHouseMaterials(theme);
   const raw = new THREE.Group();
   raw.name = 'civic_town_hall_01_raw';
@@ -289,32 +292,36 @@ export function createWhiteHouseComplex(theme: ThemePreset = URBANIA_THEME): THR
   secCtrl.cctvLedInst = createPerimeterCctvNetwork(optimized, secMats);
 
   // Landed Marine One Presidential Helicopter on South Lawn H Helipad (open port stairs & Marine facing +Z South Portico)
-  const marineOne = createMarineOneHelicopter({ includeMarineSentry: true });
-  marineOne.group.position.set(0, 0.056, -18.5);
-  marineOne.group.rotation.y = -Math.PI / 2;
-  optimized.add(marineOne.group);
-  secCtrl.marineOne = marineOne;
+  if (options?.includeHelipadMarineOne !== false) {
+    const marineOne = createMarineOneHelicopter({ includeMarineSentry: true });
+    marineOne.group.position.set(0, 0.056, -18.5);
+    marineOne.group.rotation.y = -Math.PI / 2;
+    optimized.add(marineOne.group);
+    secCtrl.marineOne = marineOne;
+  }
 
-  // Sculpted US Presidential State Car ("The Beast") cleanly centered in West Wing portico lane
-  const beast = createPresidentialLimousine();
-  beast.group.position.set(25.9, 0.03, 7.98);
-  beast.group.rotation.y = -Math.PI / 2;
-  optimized.add(beast.group);
-  secCtrl.limousine = beast;
+  if (options?.includeParkedVehicles !== false) {
+    // Sculpted US Presidential State Car ("The Beast") cleanly centered in West Wing portico lane
+    const beast = createPresidentialLimousine();
+    beast.group.position.set(25.9, 0.03, 7.98);
+    beast.group.rotation.y = -Math.PI / 2;
+    optimized.add(beast.group);
+    secCtrl.limousine = beast;
 
-  // Armored Secret Service Chevrolet Suburban in NE ERV Bay (>= 0.43m clear of rear curb z = 18.4)
-  const ervSuburban = createSecretServiceSuburban({ enableEcmRoof: true, enableStrobes: true });
-  ervSuburban.group.position.set(-31.2, 0.03, 15.95);
-  ervSuburban.group.rotation.y = Math.PI;
-  optimized.add(ervSuburban.group);
-  secCtrl.suburban = ervSuburban;
+    // Armored Secret Service Chevrolet Suburban in NE ERV Bay (>= 0.43m clear of rear curb z = 18.4)
+    const ervSuburban = createSecretServiceSuburban({ enableEcmRoof: true, enableStrobes: true });
+    ervSuburban.group.position.set(-31.2, 0.03, 15.95);
+    ervSuburban.group.rotation.y = Math.PI;
+    optimized.add(ervSuburban.group);
+    secCtrl.suburban = ervSuburban;
 
-  // 2 Motorcade Suburbans parked in NW Covered Executive Parking Pavilion (no tall ECM domes)
-  for (const sx of [28.65, 33.25]) {
-    const parkedSuv = createSecretServiceSuburban({ enableEcmRoof: false, enableStrobes: false });
-    parkedSuv.group.position.set(sx, 0.03, 20.85);
-    parkedSuv.group.rotation.y = Math.PI;
-    optimized.add(parkedSuv.group);
+    // 2 Motorcade Suburbans parked in NW Covered Executive Parking Pavilion (no tall ECM domes)
+    for (const sx of [28.65, 33.25]) {
+      const parkedSuv = createSecretServiceSuburban({ enableEcmRoof: false, enableStrobes: false });
+      parkedSuv.group.position.set(sx, 0.03, 20.85);
+      parkedSuv.group.rotation.y = Math.PI;
+      optimized.add(parkedSuv.group);
+    }
   }
 
   // 2 Symmetrical Low-Profile Modern Security Overwatch Towers in SW & SE rear corners

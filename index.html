@@ -351,8 +351,7 @@
       }
 
       #roads-drawer.open,
-      #services-drawer.open,
-      #placement-action-pill.open {
+      #services-drawer.open {
         opacity: 1;
         transform: translate(-50%, 0);
         pointer-events: auto;
@@ -360,17 +359,82 @@
 
       #placement-action-pill {
         position: fixed;
-        bottom: 158px;
-        left: 50%;
-        transform: translate(-50%, 8px);
-        border-radius: 10px;
-        padding: 4px 8px;
+        right: 12px;
+        bottom: 68px;
+        z-index: 30;
+        border-radius: 12px;
+        padding: 6px;
+        display: none;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 148px;
+        background: var(--parchment);
+        border: 1.5px solid var(--ink);
+        box-shadow: 0 2px 0 var(--ink);
+        pointer-events: auto;
+      }
+
+      #placement-action-pill.open {
+        display: flex;
+      }
+
+      .place-dock-btn {
+        appearance: none;
+        width: 100%;
+        white-space: nowrap;
         display: flex;
         align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 7px 10px;
+        border-radius: 8px;
+        border: 1.5px solid var(--ink);
+        background: var(--parchment);
+        color: var(--ink);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 120ms ease, color 120ms ease, transform 90ms ease;
+      }
+
+      .place-dock-btn:hover {
+        background: var(--parchment-hover);
+      }
+
+      .place-dock-btn:active {
+        transform: translateY(1px);
+      }
+
+      .place-dock-btn.active {
+        background: var(--terracotta);
+        color: #ffffff;
+      }
+
+      .place-dock-btn.active .place-dock-key {
+        background: rgba(255, 255, 255, 0.22);
+        color: #ffffff;
+        border-color: rgba(255, 255, 255, 0.35);
+      }
+
+      .place-dock-btn.cancel:hover {
+        background: #fdecec;
+        color: #b42318;
+      }
+
+      .place-dock-left {
+        display: inline-flex;
+        align-items: center;
         gap: 6px;
-        opacity: 0;
-        pointer-events: none;
-        transition: opacity 140ms ease, transform 140ms ease;
+      }
+
+      .place-dock-key {
+        font-size: 10px;
+        font-weight: 700;
+        padding: 1px 5px;
+        border-radius: 5px;
+        background: var(--parchment-well);
+        color: #5c544b;
+        border: 1px solid rgba(44, 40, 36, 0.25);
       }
 
       .road-asset-card {
@@ -821,6 +885,37 @@
               </div>
               <span class="road-asset-cost tabular">$12/m</span>
             </button>
+            <button id="road-asset-oneway" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="5" y="2" width="22" height="28" rx="3" fill="#ddd6c8" />
+                  <rect x="8" y="2" width="16" height="28" fill="#4a5058" stroke="none" />
+                  <line x1="16" y1="3" x2="16" y2="29" stroke="#f4f1ea" stroke-width="1.3" stroke-dasharray="3 3" />
+                  <path d="M12 24V9M9.5 12.5 12 9l2.5 3.5" stroke="#f4f1ea" stroke-width="1.7" />
+                  <path d="M20 24V9M17.5 12.5 20 9l2.5 3.5" stroke="#f4f1ea" stroke-width="1.7" />
+                </svg>
+                <span class="road-asset-name">One-Way Street</span>
+                <span class="road-asset-sub">2-Lane • Clean</span>
+              </div>
+              <span class="road-asset-cost tabular">$35/m</span>
+            </button>
+            <button id="road-asset-internal" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="7" y="2" width="18" height="28" rx="3" fill="#ddd6c8" />
+                  <rect x="9.5" y="2" width="13" height="28" fill="#4f555d" stroke="none" />
+                  <line x1="10" y1="7" x2="13.5" y2="10" stroke="#f4f1ea" stroke-width="1.3" />
+                  <line x1="10" y1="13" x2="13.5" y2="16" stroke="#f4f1ea" stroke-width="1.3" />
+                  <line x1="10" y1="19" x2="13.5" y2="22" stroke="#f4f1ea" stroke-width="1.3" />
+                  <line x1="18.5" y1="10" x2="22" y2="7" stroke="#f4f1ea" stroke-width="1.3" />
+                  <line x1="18.5" y1="16" x2="22" y2="13" stroke="#f4f1ea" stroke-width="1.3" />
+                  <line x1="18.5" y1="22" x2="22" y2="19" stroke="#f4f1ea" stroke-width="1.3" />
+                </svg>
+                <span class="road-asset-name">Small Road</span>
+                <span class="road-asset-sub">Internal • 8.6m</span>
+              </div>
+              <span class="road-asset-cost tabular">$25/m</span>
+            </button>
 
             <div class="road-mode-stack">
               <button id="road-straight" class="drawer-pill-btn active" type="button">Straight</button>
@@ -833,12 +928,6 @@
                 <span>Snap</span>
               </button>
             </div>
-          </div>
-
-          <div id="placement-action-pill" class="parchment-surface hud-interactive">
-            <button id="btn-place-rotate" class="drawer-pill-btn" type="button">↻ Rotate (R)</button>
-            <button id="btn-place-flip" class="drawer-pill-btn" type="button">⇄ Flip (F)</button>
-            <button id="btn-place-cancel" class="drawer-pill-btn" type="button">✕ Cancel (Esc)</button>
           </div>
 
           <div id="services-drawer" class="parchment-surface hud-interactive">
@@ -964,6 +1053,26 @@
           </div>
         </div>
 
+        <!-- Right-Side Vertical Placement Dock -->
+        <div id="placement-action-pill" class="parchment-surface hud-interactive">
+          <button id="btn-place-rotate" class="place-dock-btn" type="button">
+            <span class="place-dock-left">↻ <span>Rotate</span></span>
+            <span class="place-dock-key">R</span>
+          </button>
+          <button id="btn-place-flip" class="place-dock-btn" type="button">
+            <span class="place-dock-left">⇄ <span>Flip</span></span>
+            <span class="place-dock-key">F</span>
+          </button>
+          <button id="btn-place-grid" class="place-dock-btn" type="button">
+            <span class="place-dock-left">⊞ <span>Grid Snap</span></span>
+            <span class="place-dock-key">G</span>
+          </button>
+          <button id="btn-place-cancel" class="place-dock-btn cancel" type="button">
+            <span class="place-dock-left">✕ <span>Cancel</span></span>
+            <span class="place-dock-key">Esc</span>
+          </button>
+        </div>
+
         <!-- Bottom-Right Zone (Sleek 38px Tool Circles) -->
         <div id="hud-bottom-right">
           <button
@@ -1051,6 +1160,9 @@
           <div id="inspect-watchtower-row" class="inspect-sec-row" style="display: none">
             <button id="wt-searchlight-btn" class="inspect-sec-btn" type="button">Searchlight: On</button>
             <button id="wt-alert-btn" class="inspect-sec-btn" type="button">Alert: Normal</button>
+          </div>
+          <div id="inspect-road-row" class="inspect-sec-row" style="display: none">
+            <button id="road-flip-dir-btn" class="inspect-sec-btn" type="button" style="width: 100%">⇄ Flip Direction</button>
           </div>
           <button id="inspect-rotate-btn" class="inspect-sec-btn" type="button" style="display: none; width: 100%; margin-bottom: 6px;">Rotate 90°</button>
           <button id="inspect-bulldoze" type="button">Bulldoze</button>

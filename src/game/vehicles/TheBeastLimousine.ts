@@ -3,7 +3,7 @@ import { optimizeStaticGroup } from '../../assets/GeometryOptimizer';
 
 export interface PresidentialLimousineInstance {
   group: THREE.Group;
-  update(elapsed: number): void;
+  update(elapsed: number, distanceMeters?: number): void;
 }
 
 /**
@@ -449,42 +449,43 @@ export function createPresidentialLimousine(): PresidentialLimousineInstance {
   addBox(0.3, 0.026, 0.024, 0, 0.612, -2.277, flagBlueMat, false, false);
   addBox(0.07, 0.06, 0.024, 0, 0.685, -2.286, goldMat, true, false);
 
-  // 4 Heavy-Duty 8-Spoke Alloy Wheels (r = 0.34m, seated flush at y = 0)
+  // 4 Heavy-Duty 8-Spoke Alloy Wheels (r = 0.34m, seated flush at y = 0, excluded from static merge)
+  const wheelGroups: THREE.Group[] = [];
   for (const wz of [1.55, -1.55]) {
     for (const side of [-1, 1]) {
       const wx = side * 0.76;
       const wy = 0.34;
+      const wheelGroup = new THREE.Group();
+      wheelGroup.position.set(wx, wy, wz);
 
       const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.23, 20), tireMat);
       tire.rotation.z = Math.PI / 2;
-      tire.position.set(wx, wy, wz);
       tire.castShadow = true;
-      tire.userData['outline'] = true;
-      staticRaw.add(tire);
+      wheelGroup.add(tire);
 
       // Dark brake rotor disc behind spokes
       const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.236, 16), valanceMat);
       rotor.rotation.z = Math.PI / 2;
-      rotor.position.set(wx, wy, wz);
-      staticRaw.add(rotor);
+      wheelGroup.add(rotor);
 
       // Bright satin silver 8-spoke rim ring + center cap
       const rimRing = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.02, 6, 20), rimMat);
       rimRing.rotation.y = Math.PI / 2;
-      rimRing.position.set(side * 0.87, wy, wz);
-      staticRaw.add(rimRing);
+      rimRing.position.set(side * 0.11, 0, 0);
+      wheelGroup.add(rimRing);
 
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.248, 12), rimMat);
       hub.rotation.z = Math.PI / 2;
-      hub.position.set(wx, wy, wz);
-      staticRaw.add(hub);
+      wheelGroup.add(hub);
 
       for (let s = 0; s < 4; s++) {
         const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.244, 0.39, 0.028), rimMat);
-        spoke.position.set(wx, wy, wz);
         spoke.rotation.x = (s / 4) * Math.PI;
-        staticRaw.add(spoke);
+        wheelGroup.add(spoke);
       }
+
+      group.add(wheelGroup);
+      wheelGroups.push(wheelGroup);
     }
   }
 
@@ -522,13 +523,20 @@ export function createPresidentialLimousine(): PresidentialLimousineInstance {
 
   return {
     group,
-    update(elapsed: number) {
+    update(elapsed: number, distanceMeters?: number) {
       // Alternating double-flash emergency LED grille strobes (zero allocations)
       const cycle = elapsed % 0.8;
       const redOn = (cycle >= 0.0 && cycle < 0.09) || (cycle >= 0.16 && cycle < 0.25);
       const blueOn = (cycle >= 0.4 && cycle < 0.49) || (cycle >= 0.56 && cycle < 0.65);
       strobeRedMat.emissiveIntensity = redOn ? 2.4 : 0.25;
       strobeBlueMat.emissiveIntensity = blueOn ? 2.4 : 0.25;
+
+      if (distanceMeters !== undefined) {
+        const wheelAngle = distanceMeters / 0.34;
+        for (let i = 0; i < wheelGroups.length; i++) {
+          wheelGroups[i]!.rotation.x = wheelAngle;
+        }
+      }
     },
   };
 }

@@ -8,7 +8,7 @@ export interface SecretServiceSuburbanOptions {
 
 export interface SecretServiceSuburbanInstance {
   group: THREE.Group;
-  update(elapsed: number, lockdown?: boolean): void;
+  update(elapsed: number, lockdown?: boolean, distanceMeters?: number): void;
 }
 
 /**
@@ -530,42 +530,44 @@ export function createSecretServiceSuburban(
   // =========================================================================
   // 6. HEAVY-DUTY 8-SPOKE WHEELS WITH BRAKE CALIPERS & DETAILED REAR LIFTGATE
   // =========================================================================
+  const wheelGroups: THREE.Group[] = [];
   for (const wz of [1.25, -1.4]) {
     for (const side of [-1, 1]) {
       const wx = side * 0.77;
       const wy = 0.38;
 
+      // Compact heavy-duty crimson brake caliper remains stationary behind spokes
+      addBox(0.25, 0.11, 0.07, side * 0.79, wy + 0.06, wz - 0.12, caliperMat, false, false);
+
+      const wheelGroup = new THREE.Group();
+      wheelGroup.position.set(wx, wy, wz);
+
       const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 20), tireMat);
       tire.rotation.z = Math.PI / 2;
-      tire.position.set(wx, wy, wz);
       tire.castShadow = true;
-      tire.userData['outline'] = true;
-      staticRaw.add(tire);
+      wheelGroup.add(tire);
 
       const rotor = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.266, 16), cavityMat);
       rotor.rotation.z = Math.PI / 2;
-      rotor.position.set(wx, wy, wz);
-      staticRaw.add(rotor);
-
-      // Compact heavy-duty crimson brake caliper visible behind the spokes
-      addBox(0.25, 0.11, 0.07, side * 0.79, wy + 0.06, wz - 0.12, caliperMat, false, false);
+      wheelGroup.add(rotor);
 
       const rimRing = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.022, 6, 20), rimMat);
       rimRing.rotation.y = Math.PI / 2;
-      rimRing.position.set(side * 0.895, wy, wz);
-      staticRaw.add(rimRing);
+      rimRing.position.set(side * 0.125, 0, 0);
+      wheelGroup.add(rimRing);
 
       const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.282, 12), rimMat);
       hub.rotation.z = Math.PI / 2;
-      hub.position.set(wx, wy, wz);
-      staticRaw.add(hub);
+      wheelGroup.add(hub);
 
       for (let s = 0; s < 4; s++) {
         const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.274, 0.43, 0.032), rimMat);
-        spoke.position.set(wx, wy, wz);
         spoke.rotation.x = (s / 4) * Math.PI;
-        staticRaw.add(spoke);
+        wheelGroup.add(spoke);
       }
+
+      group.add(wheelGroup);
+      wheelGroups.push(wheelGroup);
     }
   }
 
@@ -683,9 +685,15 @@ export function createSecretServiceSuburban(
 
   return {
     group,
-    update(elapsed: number, lockdown = false) {
+    update(elapsed: number, lockdown = false, distanceMeters?: number) {
       if (flirGimbalGroup) {
         flirGimbalGroup.rotation.y = Math.sin(elapsed * 0.7) * 0.65;
+      }
+      if (distanceMeters !== undefined) {
+        const wheelAngle = distanceMeters / 0.38;
+        for (let i = 0; i < wheelGroups.length; i++) {
+          wheelGroups[i]!.rotation.x = wheelAngle;
+        }
       }
       const period = lockdown ? 0.56 : 0.84;
       const phase = (elapsed % period) / period;
