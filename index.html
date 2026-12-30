@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Urbania — 3D City Builder</title>
+    <style>
+      :root {
+        --parchment: #f7f3ea;
+        --parchment-hover: #fffdf8;
+        --parchment-well: #ebe4d5;
+        --ink: #2c2824;
+        --ink-muted: #6b6359;
+        --terracotta: #c85a32;
+        --crimson: #d14343;
+        --rci-r: #4c9a52;
+        --rci-c: #4a86c8;
+        --rci-i: #2e9e90;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #d7e7f5;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        color: var(--ink);
+        user-select: none;
+      }
+
+      #app {
+        position: relative;
+        width: 100%;
+        height: 100%;
+      }
+
+      /* Full-screen HUD wrapper: strictly non-blocking for canvas orbit/pan */
+      #hud-root {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        pointer-events: none;
+      }
+
+      .hud-interactive {
+        pointer-events: auto;
+      }
+
+      .parchment-surface {
+        background: var(--parchment);
+        border: 1.5px solid var(--ink);
+        box-shadow: 0 2px 0 var(--ink);
+      }
+
+      .tactile-btn {
+        appearance: none;
+        background: var(--parchment);
+        border: 1.5px solid var(--ink);
+        box-shadow: 0 2px 0 var(--ink);
+        color: var(--ink);
+        cursor: pointer;
+        font-family: inherit;
+        transition: transform 90ms ease, box-shadow 90ms ease, background-color 120ms ease, color 120ms ease;
+      }
+
+      .tactile-btn:hover {
+        background: var(--parchment-hover);
+      }
+
+      .tactile-btn:active {
+        transform: translateY(1px);
+        box-shadow: 0 1px 0 var(--ink);
+      }
+
+      .tactile-btn.active {
+        background: var(--terracotta);
+        color: #ffffff;
+      }
+
+      .tactile-btn.active svg {
+        stroke: #ffffff;
+      }
+
+      .tactile-btn.danger.active {
+        background: var(--crimson);
+        color: #ffffff;
+      }
+
+      .tabular {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Compact 10px hover tooltip */
+      [data-tooltip] {
+        position: relative;
+      }
+
+      [data-tooltip]:hover::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        bottom: calc(100% + 6px);
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 2px 6px;
+        border-radius: 5px;
+        background: var(--ink);
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 700;
+        line-height: 1.3;
+        white-space: nowrap;
+        pointer-events: none;
+        z-index: 40;
+      }
+
+      /* F3 Profiler Pill */
+      #perf-overlay {
+        position: fixed;
+        top: 54px;
+        left: 12px;
+        z-index: 30;
+        padding: 6px 10px;
+        border-radius: 10px;
+        background: rgba(44, 40, 36, 0.92);
+        color: #f7f3ea;
+        font-size: 11px;
+        line-height: 1.4;
+        font-variant-numeric: tabular-nums;
+        border: 1.5px solid var(--ink);
+        pointer-events: none;
+        display: none;
+        white-space: pre;
+      }
+
+      #perf-overlay.visible {
+        display: block;
+      }
+
+      /* 1. Top-Left Zone (Ultra-Compact) */
+      #hud-top-left {
+        position: absolute;
+        top: 12px;
+        left: 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      #btn-info-views {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        padding: 0;
+      }
+
+      #brand-badge {
+        height: 34px;
+        padding: 0 11px;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+      }
+
+      #info-views-menu {
+        position: absolute;
+        top: 40px;
+        left: 0;
+        width: 130px;
+        padding: 4px;
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        opacity: 0;
+        transform: translateY(-4px);
+        pointer-events: none;
+        transition: opacity 130ms ease, transform 130ms ease;
+      }
+
+      #info-views-menu.open {
+        opacity: 1;
+        transform: translateY(0);
+        pointer-events: auto;
+      }
+
+      .info-pill-btn {
+        appearance: none;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--ink);
+        font-size: 11px;
+        font-weight: 700;
+        height: 26px;
+        padding: 0 8px;
+        border-radius: 6px;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .info-pill-btn:hover {
+        background: var(--parchment-well);
+      }
+
+      .info-pill-btn.active {
+        background: var(--terracotta);
+        color: #ffffff;
+        border-color: var(--ink);
+      }
+
+      /* 2. Bottom-Left Zone (Slim 38px Status Pill) */
+      #hud-bottom-left {
+        position: absolute;
+        bottom: 12px;
+        left: 12px;
+        height: 38px;
+        border-radius: 11px;
+        padding: 4px 10px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+
+      .speed-group {
+        display: flex;
+        align-items: center;
+        gap: 3px;
+      }
+
+      .speed-btn {
+        appearance: none;
+        border: 1.5px solid var(--ink);
+        background: var(--parchment-well);
+        color: var(--ink);
+        font-size: 10px;
+        font-weight: 700;
+        width: 24px;
+        height: 24px;
+        padding: 0;
+        border-radius: 6px;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+      }
+
+      .speed-btn:hover {
+        background: var(--parchment-hover);
+      }
+
+      .speed-btn.active {
+        background: var(--terracotta);
+        color: #ffffff;
+      }
+
+      .status-divider {
+        width: 1px;
+        height: 22px;
+        background: #ddd4c3;
+      }
+
+      .status-metric {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .rci-bars {
+        display: flex;
+        align-items: flex-end;
+        gap: 3px;
+      }
+
+      .rci-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1px;
+      }
+
+      .rci-well {
+        width: 6px;
+        height: 20px;
+        border-radius: 3px;
+        background: var(--parchment-well);
+        border: 1px solid var(--ink);
+        overflow: hidden;
+        display: flex;
+        align-items: flex-end;
+      }
+
+      .rci-fill {
+        width: 100%;
+        height: 50%;
+        transition: height 220ms ease;
+      }
+
+      .rci-fill.r { background: var(--rci-r); }
+      .rci-fill.c { background: var(--rci-c); }
+      .rci-fill.i { background: var(--rci-i); }
+
+      .rci-label {
+        font-size: 8px;
+        font-weight: 800;
+        line-height: 1;
+        color: var(--ink-muted);
+      }
+
+      /* 3. Bottom-Center Zone (Compact Build Dock + Floating Roads Sub-Drawer) */
+      #hud-bottom-center {
+        position: absolute;
+        bottom: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+
+      #roads-drawer,
+      #services-drawer {
+        position: fixed;
+        bottom: 64px;
+        left: 50%;
+        transform: translate(-50%, 8px);
+        max-width: min(90vw, 420px);
+        border-radius: 11px;
+        padding: 6px 8px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 150ms ease, transform 150ms ease;
+      }
+
+      #roads-drawer.open,
+      #services-drawer.open,
+      #placement-action-pill.open {
+        opacity: 1;
+        transform: translate(-50%, 0);
+        pointer-events: auto;
+      }
+
+      #placement-action-pill {
+        position: fixed;
+        bottom: 158px;
+        left: 50%;
+        transform: translate(-50%, 8px);
+        border-radius: 10px;
+        padding: 4px 8px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 140ms ease, transform 140ms ease;
+      }
+
+      .road-asset-card {
+        position: relative;
+        min-width: 112px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        background: #fbf8f1;
+        border: 1.5px solid #d6ccbc;
+        cursor: pointer;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        text-align: center;
+        transition: transform 110ms ease, border-color 110ms ease, background-color 110ms ease, box-shadow 110ms ease;
+      }
+
+      .road-asset-card:hover {
+        transform: translateY(-1px);
+        border-color: var(--ink);
+        box-shadow: 0 2px 0 var(--ink);
+      }
+
+      .road-asset-card:active {
+        transform: translateY(1px);
+        box-shadow: 0 1px 0 var(--ink);
+      }
+
+      .road-asset-card.active {
+        border: 2px solid var(--terracotta);
+        background: #fdf1ea;
+        box-shadow: 0 2px 0 var(--terracotta);
+      }
+
+      .road-asset-card.active::after {
+        content: '';
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--terracotta);
+      }
+
+      .road-asset-top {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 3px;
+      }
+
+      .road-asset-name {
+        font-size: 11px;
+        font-weight: 800;
+        line-height: 1.1;
+        color: var(--ink);
+      }
+
+      .road-asset-sub {
+        font-size: 9px;
+        font-weight: 600;
+        line-height: 1.1;
+        color: #6e655a;
+      }
+
+      .road-asset-cost {
+        font-size: 9.5px;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: #ebe3d3;
+        color: var(--ink);
+      }
+
+      .road-asset-card.active .road-asset-cost {
+        background: var(--terracotta);
+        color: #ffffff;
+      }
+
+      .road-mode-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .drawer-pill-btn {
+        appearance: none;
+        border: 1.5px solid var(--ink);
+        background: var(--parchment-well);
+        color: var(--ink);
+        font-size: 10px;
+        font-weight: 700;
+        height: 20px;
+        min-width: 74px;
+        padding: 0 7px;
+        border-radius: 6px;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+      }
+
+      .drawer-pill-btn:hover {
+        background: var(--parchment-hover);
+      }
+
+      .drawer-pill-btn.active {
+        background: var(--terracotta);
+        color: #ffffff;
+      }
+
+      .drawer-pill-btn.active svg {
+        stroke: #ffffff;
+      }
+
+      #build-dock {
+        border-radius: 12px;
+        padding: 4px 6px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        box-shadow: 0 3px 0 var(--ink);
+      }
+
+      .dock-btn {
+        appearance: none;
+        border: 1.5px solid transparent;
+        background: transparent;
+        color: var(--ink);
+        min-width: 66px;
+        height: 50px;
+        border-radius: 10px;
+        padding: 0 6px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background-color 120ms ease, color 120ms ease, transform 90ms ease;
+      }
+
+      .dock-btn:hover {
+        background: #eee7d8;
+      }
+
+      .dock-btn:active {
+        transform: translateY(1px);
+      }
+
+      .dock-btn.active {
+        background: var(--terracotta);
+        color: #ffffff;
+        border-color: var(--ink);
+        box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.16);
+      }
+
+      .dock-btn.active svg {
+        stroke: #ffffff;
+      }
+
+      .dock-label {
+        font-size: 11px;
+        font-weight: 700;
+        line-height: 1;
+        margin-top: 3px;
+      }
+
+      /* 4. Bottom-Right Zone (Crisp 42px Tool Circles + Floating Tooltips) */
+      #hud-bottom-right {
+        position: absolute;
+        bottom: 12px;
+        right: 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .tool-circle-btn {
+        position: relative;
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        padding: 0;
+      }
+
+      .tool-circle-btn.active {
+        background: var(--terracotta);
+        color: #ffffff;
+      }
+
+      .tool-circle-btn.active svg {
+        stroke: #ffffff;
+      }
+
+      .tool-circle-btn.danger.active {
+        background: #c43e35;
+      }
+
+      .tool-circle-btn[data-tooltip]::after {
+        content: attr(data-tooltip);
+        position: absolute;
+        bottom: 50px;
+        left: 50%;
+        transform: translateX(-50%) translateY(4px);
+        background: var(--ink);
+        color: var(--parchment);
+        font-size: 10px;
+        font-weight: 700;
+        white-space: nowrap;
+        padding: 4px 8px;
+        border-radius: 6px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease, transform 120ms ease;
+      }
+
+      .tool-circle-btn[data-tooltip]:hover::after {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      /* Compact Inspect Card */
+      #inspect-card {
+        position: absolute;
+        bottom: 62px;
+        right: 12px;
+        width: 224px;
+        padding: 10px 12px;
+        border-radius: 11px;
+        display: none;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      #inspect-card.open {
+        display: flex;
+      }
+
+      .inspect-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      .inspect-title {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--ink);
+      }
+
+      .inspect-close {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--ink-muted);
+        font-size: 14px;
+        font-weight: 800;
+        cursor: pointer;
+        padding: 0 4px;
+      }
+
+      .inspect-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--ink-muted);
+      }
+
+      .inspect-val {
+        color: var(--ink);
+        font-weight: 700;
+      }
+
+      #inspect-bulldoze {
+        margin-top: 2px;
+        height: 26px;
+        border-radius: 7px;
+        background: var(--crimson);
+        color: #ffffff;
+        border: 1.5px solid var(--ink);
+        font-size: 11px;
+        font-weight: 700;
+        cursor: pointer;
+      }
+
+      .tax-group {
+        display: flex;
+        gap: 3px;
+      }
+
+      .tax-btn {
+        appearance: none;
+        border: 1px solid var(--ink);
+        background: var(--parchment-well);
+        color: var(--ink);
+        font-size: 10px;
+        font-weight: 700;
+        padding: 1px 6px;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+
+      .inspect-sec-row {
+        display: flex;
+        gap: 4px;
+        margin-top: 2px;
+      }
+
+      .inspect-sec-btn {
+        flex: 1;
+        height: 24px;
+        border-radius: 6px;
+        background: var(--parchment-well);
+        color: var(--ink);
+        border: 1.5px solid var(--ink);
+        font-size: 10px;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 0 6px;
+      }
+
+      .inspect-sec-btn:hover {
+        background: var(--parchment-hover);
+      }
+
+      .tax-btn.active {
+        background: var(--terracotta);
+        color: #ffffff;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <div id="perf-overlay" aria-live="off"></div>
+
+      <div id="hud-root">
+        <!-- Top-Left Zone -->
+        <div id="hud-top-left">
+          <button
+            id="btn-info-views"
+            class="tactile-btn hud-interactive"
+            type="button"
+            aria-label="Info Views (I)"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" />
+              <circle cx="12" cy="12" r="2.8" />
+            </svg>
+          </button>
+
+          <div id="brand-badge" class="parchment-surface hud-interactive">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4c9a52" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 20h10" />
+              <path d="M12 20v-9" />
+              <path d="M12 11c0-4 3-7 7-7 0 4-3 7-7 7Z" />
+              <path d="M12 13c0-3.5-2.6-6-6-6 0 3.5 2.6 6 6 6Z" />
+            </svg>
+            <span>URBANIA</span>
+          </div>
+
+          <div id="info-views-menu" class="parchment-surface">
+            <button class="info-pill-btn active" data-infoview="NONE" type="button">Off</button>
+            <button class="info-pill-btn" data-infoview="CRIME" type="button">Police</button>
+            <button class="info-pill-btn" data-infoview="FIRE" type="button">Fire</button>
+            <button class="info-pill-btn" data-infoview="HEALTH" type="button">Health</button>
+            <button class="info-pill-btn" data-infoview="TRAFFIC" type="button">Traffic</button>
+          </div>
+        </div>
+
+        <!-- Bottom-Left Zone (Slim 38px Status Pill) -->
+        <div id="hud-bottom-left" class="parchment-surface hud-interactive">
+          <div class="speed-group" role="group" aria-label="Simulation Speed">
+            <button id="speed-0" class="speed-btn" type="button" data-tooltip="Pause (Space)">||</button>
+            <button id="speed-1" class="speed-btn active" type="button" data-tooltip="1x (1)">1x</button>
+            <button id="speed-2" class="speed-btn" type="button" data-tooltip="2x (2)">2x</button>
+            <button id="speed-3" class="speed-btn" type="button" data-tooltip="3x (3)">3x</button>
+          </div>
+
+          <div class="status-divider"></div>
+
+          <div class="status-metric tabular">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#c85a32" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+            </svg>
+            <span id="hud-clock">Day 1 • 09:00</span>
+          </div>
+
+          <div class="status-divider"></div>
+
+          <div class="status-metric tabular">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="8" />
+              <path d="M12 7v10M14.5 9.5a2.5 2.5 0 0 0-5 0c0 2 5 1.5 5 3.5a2.5 2.5 0 0 1-5 0" />
+            </svg>
+            <span id="hud-funds">$250,000</span>
+          </div>
+
+          <div class="status-metric tabular">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5 20c0-3.5 3.1-6 7-6s7 2.5 7 6" />
+            </svg>
+            <span id="hud-pop">0</span>
+          </div>
+
+          <div class="status-divider"></div>
+
+          <div class="rci-bars" aria-label="RCI Demand">
+            <div class="rci-col">
+              <div class="rci-well"><div id="rci-fill-r" class="rci-fill r" style="height: 62%"></div></div>
+              <span class="rci-label">R</span>
+            </div>
+            <div class="rci-col">
+              <div class="rci-well"><div id="rci-fill-c" class="rci-fill c" style="height: 45%"></div></div>
+              <span class="rci-label">C</span>
+            </div>
+            <div class="rci-col">
+              <div class="rci-well"><div id="rci-fill-i" class="rci-fill i" style="height: 30%"></div></div>
+              <span class="rci-label">I</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Center Zone (Build Dock + Floating Roads Sub-Drawer) -->
+        <div id="hud-bottom-center">
+          <div id="roads-drawer" class="parchment-surface">
+            <button id="road-asset-2lane" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="24" height="24" viewBox="0 0 36 36" fill="none">
+                  <rect x="2" y="6" width="32" height="24" rx="4" fill="#ddd6c8" stroke="#2c2824" stroke-width="1.8" />
+                  <rect x="2" y="10" width="32" height="16" fill="#4a5058" />
+                  <line x1="3" y1="17" x2="33" y2="17" stroke="#e0b44c" stroke-width="1.5" />
+                  <line x1="3" y1="19" x2="33" y2="19" stroke="#e0b44c" stroke-width="1.5" />
+                  <circle cx="8" cy="8" r="2.2" fill="#6f9e52" stroke="#2c2824" stroke-width="1" />
+                  <circle cx="28" cy="28" r="2.2" fill="#82ab5a" stroke="#2c2824" stroke-width="1" />
+                </svg>
+                <span class="road-asset-title">2-Lane Street</span>
+              </div>
+              <span class="road-asset-cost tabular">$12/m</span>
+            </button>
+
+            <div class="road-mode-stack">
+              <button id="road-straight" class="drawer-pill-btn active" type="button">Straight</button>
+              <button id="road-curve" class="drawer-pill-btn" type="button">Curve</button>
+              <button id="road-snap" class="drawer-pill-btn" type="button">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 15v-5a6 6 0 1 1 12 0v5" />
+                  <path d="M6 15v3M18 15v3M6 12h3M15 12h3" />
+                </svg>
+                <span>Snap</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="placement-action-pill" class="parchment-surface hud-interactive">
+            <button id="btn-place-rotate" class="drawer-pill-btn" type="button">↻ Rotate (R)</button>
+            <button id="btn-place-flip" class="drawer-pill-btn" type="button">⇄ Flip (F)</button>
+            <button id="btn-place-cancel" class="drawer-pill-btn" type="button">✕ Cancel (Esc)</button>
+          </div>
+
+          <div id="services-drawer" class="parchment-surface hud-interactive">
+            <button id="service-asset-townhall" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="13" width="24" height="14" fill="#f4f1ea" />
+                  <polygon points="8,13 16,6 24,13" fill="#f4f1ea" />
+                  <line x1="16" y1="6" x2="16" y2="2" />
+                  <rect x="16" y="2" width="4" height="2.5" fill="#c84238" stroke="none" />
+                  <line x1="10" y1="13" x2="10" y2="27" />
+                  <line x1="14" y1="13" x2="14" y2="27" />
+                  <line x1="18" y1="13" x2="18" y2="27" />
+                  <line x1="22" y1="13" x2="22" y2="27" />
+                </svg>
+                <span class="road-asset-name">White House</span>
+                <span class="road-asset-sub">Civic • 78×56m</span>
+              </div>
+              <span class="road-asset-cost">$2,500</span>
+            </button>
+            <button id="service-asset-eeob" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="14" width="24" height="13" fill="#e4e0d8" />
+                  <polygon points="3,14 6,8 26,8 29,14" fill="#4a5664" />
+                  <rect x="7" y="5" width="18" height="3" fill="#6ea89b" />
+                  <line x1="9" y1="14" x2="9" y2="27" />
+                  <line x1="16" y1="14" x2="16" y2="27" />
+                  <line x1="23" y1="14" x2="23" y2="27" />
+                </svg>
+                <span class="road-asset-name">EEOB</span>
+                <span class="road-asset-sub">Federal • 62×46m</span>
+              </div>
+              <span class="road-asset-cost">$2,800</span>
+            </button>
+            <button id="service-asset-checkpoint" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="4" y="10" width="5" height="17" fill="#f4f1ea" />
+                  <rect x="20" y="12" width="8" height="15" fill="#f4f1ea" />
+                  <polygon points="19,12 24,7 29,12" fill="#4d5966" />
+                  <line x1="9" y1="18" x2="20" y2="18" stroke="#c84238" stroke-width="2.6" />
+                </svg>
+                <span class="road-asset-name">Security Gate</span>
+                <span class="road-asset-sub">Road Prop</span>
+              </div>
+              <span class="road-asset-cost">$800</span>
+            </button>
+            <button id="service-asset-watchtower" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="11" y="16" width="10" height="12" fill="#f4f1ea" />
+                  <rect x="8" y="14" width="16" height="2" fill="#262c34" />
+                  <rect x="10" y="9" width="12" height="5" fill="#3b5970" />
+                  <polygon points="8,9 16,4 24,9" fill="#4d5966" />
+                  <line x1="16" y1="4" x2="16" y2="1.5" />
+                  <line x1="13" y1="2" x2="19" y2="2" />
+                </svg>
+                <span class="road-asset-name">Watchtower</span>
+                <span class="road-asset-sub">Security • 4×4m</span>
+              </div>
+              <span class="road-asset-cost">$1,200</span>
+            </button>
+            <button id="service-asset-wall" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="20" width="26" height="6" fill="#ece7dd" />
+                  <rect x="3" y="10" width="5" height="16" fill="#f4f1ea" />
+                  <polygon points="2.5,10 5.5,6.5 8.5,10" fill="#f4f1ea" />
+                  <rect x="24" y="10" width="5" height="16" fill="#f4f1ea" />
+                  <polygon points="23.5,10 26.5,6.5 29.5,10" fill="#f4f1ea" />
+                  <line x1="8" y1="12" x2="24" y2="12" />
+                  <line x1="11.5" y1="9" x2="11.5" y2="20" />
+                  <line x1="16" y1="9" x2="16" y2="20" />
+                  <line x1="20.5" y1="9" x2="20.5" y2="20" />
+                </svg>
+                <span class="road-asset-name">Security Wall</span>
+                <span class="road-asset-sub">Perimeter • Drag</span>
+              </div>
+              <span class="road-asset-cost">$40/m</span>
+            </button>
+          </div>
+
+          <div id="build-dock" class="parchment-surface hud-interactive">
+            <button id="dock-roads" class="dock-btn" type="button" data-tooltip="Roads [R]">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 20 8 4M20 20 16 4M12 6v3M12 13v4" />
+              </svg>
+              <span class="dock-label">Roads</span>
+            </button>
+            <button id="dock-homes" class="dock-btn" type="button" data-tooltip="Homes [H]">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 10.5 12 3l9 7.5" />
+                <path d="M5 9.5V20h14V9.5" />
+                <path d="M10 20v-5h4v5" />
+              </svg>
+              <span class="dock-label">Homes</span>
+            </button>
+            <button id="dock-shops" class="dock-btn" type="button" data-tooltip="Shops [C]">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 9l1.5-5h15L21 9" />
+                <path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" />
+                <path d="M5 11v9h14v-9" />
+              </svg>
+              <span class="dock-label">Shops</span>
+            </button>
+            <button id="dock-services" class="dock-btn" type="button" data-tooltip="Services [S]">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 3l7 3v5c0 4.8-3 8.4-7 10-4-1.6-7-5.2-7-10V6l7-3Z" />
+                <path d="M12 8v6M9 11h6" />
+              </svg>
+              <span class="dock-label">Services</span>
+            </button>
+            <button id="dock-vehicles" class="dock-btn" type="button" data-tooltip="Vehicles [V]">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 14l2-5h10l2 5" />
+                <rect x="3" y="14" width="18" height="4" rx="1.5" />
+                <circle cx="7" cy="18.5" r="1.5" />
+                <circle cx="17" cy="18.5" r="1.5" />
+              </svg>
+              <span class="dock-label">Vehicles</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom-Right Zone (Sleek 38px Tool Circles) -->
+        <div id="hud-bottom-right">
+          <button
+            id="tool-hand"
+            class="tactile-btn tool-circle-btn hud-interactive active"
+            type="button"
+            data-tooltip="Hand [Esc]"
+            aria-label="Hand Tool"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 11V6a2 2 0 0 0-4 0v4" />
+              <path d="M14 10V4a2 2 0 0 0-4 0v6" />
+              <path d="M10 10V5a2 2 0 0 0-4 0v9" />
+              <path d="M6 14l-1.5-1.5a2 2 0 0 0-2.8 2.8l4.5 5A5 5 0 0 0 10 22h3a6 6 0 0 0 6-6v-5a2 2 0 0 0-4 0" />
+            </svg>
+          </button>
+
+          <button
+            id="tool-inspect"
+            class="tactile-btn tool-circle-btn hud-interactive"
+            type="button"
+            data-tooltip="Inspect [N]"
+            aria-label="Inspect Tool"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          </button>
+
+          <button
+            id="tool-bulldoze"
+            class="tactile-btn danger tool-circle-btn hud-interactive"
+            type="button"
+            data-tooltip="Bulldoze [B]"
+            aria-label="Bulldoze Tool"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2c2824" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 16h11v-5H6l-3 5Z" />
+              <path d="M14 16h4l2-4v4" />
+              <circle cx="6.5" cy="18" r="2" />
+              <circle cx="12.5" cy="18" r="2" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Compact Parchment Inspect Card -->
+        <div id="inspect-card" class="parchment-surface hud-interactive">
+          <div class="inspect-header">
+            <span id="inspect-title" class="inspect-title">Modern Stepped Home</span>
+            <button id="inspect-close" class="inspect-close" type="button" aria-label="Close">×</button>
+          </div>
+          <div class="inspect-row">
+            <span>Status</span>
+            <span id="inspect-status" class="inspect-val tabular">Occupied</span>
+          </div>
+          <div class="inspect-row">
+            <span id="inspect-row2-label">Residents</span>
+            <span id="inspect-residents" class="inspect-val tabular">4 / 4</span>
+          </div>
+          <div class="inspect-row">
+            <span id="inspect-row3-label">Energy</span>
+            <span id="inspect-energy" class="inspect-val">Solar Assisted</span>
+          </div>
+          <div id="inspect-tax-row" class="inspect-row" style="display: none">
+            <span>Tax Rate</span>
+            <div class="tax-group">
+              <button class="tax-btn" data-tax="7" type="button">7%</button>
+              <button class="tax-btn active" data-tax="9" type="button">9%</button>
+              <button class="tax-btn" data-tax="12" type="button">12%</button>
+            </div>
+          </div>
+          <div id="inspect-security-row" class="inspect-sec-row" style="display: none">
+            <button id="inspect-barriers-btn" class="inspect-sec-btn" type="button">Barriers</button>
+            <button id="inspect-scan-btn" class="inspect-sec-btn" type="button">Scan</button>
+            <button id="inspect-lockdown-btn" class="inspect-sec-btn" type="button">Security: Normal</button>
+          </div>
+          <div id="inspect-checkpoint-row" class="inspect-sec-row" style="display: none">
+            <button id="chk-mode-open" class="inspect-sec-btn" type="button">Open</button>
+            <button id="chk-mode-screening" class="inspect-sec-btn" type="button">Screening</button>
+            <button id="chk-mode-lockdown" class="inspect-sec-btn" type="button">Lockdown</button>
+            <button id="chk-toggle-boom" class="inspect-sec-btn" type="button">Toggle Boom</button>
+            <button id="chk-flip-btn" class="inspect-sec-btn" type="button">Flip 180°</button>
+          </div>
+          <div id="inspect-watchtower-row" class="inspect-sec-row" style="display: none">
+            <button id="wt-searchlight-btn" class="inspect-sec-btn" type="button">Searchlight: On</button>
+            <button id="wt-alert-btn" class="inspect-sec-btn" type="button">Alert: Normal</button>
+          </div>
+          <button id="inspect-rotate-btn" class="inspect-sec-btn" type="button" style="display: none; width: 100%; margin-bottom: 6px;">Rotate 90°</button>
+          <button id="inspect-bulldoze" type="button">Bulldoze</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
