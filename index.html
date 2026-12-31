@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <link
       rel="icon"
       type="image/svg+xml"
@@ -42,10 +42,13 @@
         user-select: none;
       }
 
-      #app {
+      #app,
+      #app canvas {
         position: relative;
         width: 100%;
         height: 100%;
+        touch-action: none;
+        -webkit-tap-highlight-color: transparent;
       }
 
       /* Full-screen HUD wrapper: strictly non-blocking for canvas orbit/pan */
@@ -345,7 +348,10 @@
         bottom: 64px;
         left: 50%;
         transform: translate(-50%, 8px);
-        max-width: min(90vw, 420px);
+        max-width: min(92vw, 560px);
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
         border-radius: 11px;
         padding: 6px 8px;
         display: flex;
@@ -354,6 +360,11 @@
         opacity: 0;
         pointer-events: none;
         transition: opacity 150ms ease, transform 150ms ease;
+      }
+      #roads-drawer::-webkit-scrollbar,
+      #services-drawer::-webkit-scrollbar,
+      #vehicles-drawer::-webkit-scrollbar {
+        display: none;
       }
 
       #roads-drawer.open,
@@ -877,6 +888,118 @@
         font-weight: 700;
         font-size: 11px;
         white-space: nowrap;
+      }
+
+      /* Mobile & Tablet Responsive Layout (Zero HUD Overlap) */
+      @media (max-width: 900px) {
+        #hud-top-left {
+          top: max(10px, env(safe-area-inset-top));
+          left: max(10px, env(safe-area-inset-left));
+          gap: 6px;
+        }
+        #hud-bottom-right {
+          top: max(10px, env(safe-area-inset-top));
+          right: max(10px, env(safe-area-inset-right));
+          bottom: auto;
+          gap: 6px;
+        }
+        #hud-bottom-left {
+          top: calc(max(10px, env(safe-area-inset-top)) + 42px);
+          left: max(10px, env(safe-area-inset-left));
+          bottom: auto;
+          height: 34px;
+          padding: 3px 8px;
+          gap: 7px;
+          max-width: calc(100vw - 20px);
+        }
+        #hud-bottom-center {
+          bottom: max(10px, env(safe-area-inset-bottom));
+          width: auto;
+          max-width: calc(100vw - 16px);
+        }
+        #build-dock {
+          max-width: calc(100vw - 16px);
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+        }
+        #build-dock::-webkit-scrollbar {
+          display: none;
+        }
+        #roads-drawer,
+        #services-drawer,
+        #vehicles-drawer {
+          bottom: calc(max(10px, env(safe-area-inset-bottom)) + 54px);
+          max-width: calc(100vw - 16px);
+        }
+        #placement-action-pill {
+          right: max(10px, env(safe-area-inset-right));
+          bottom: calc(max(10px, env(safe-area-inset-bottom)) + 132px);
+          min-width: 118px;
+          padding: 5px;
+          gap: 4px;
+        }
+        .place-dock-btn {
+          padding: 6px 8px;
+          font-size: 11px;
+        }
+        .place-dock-key {
+          display: none;
+        }
+        #inspect-card {
+          left: max(10px, env(safe-area-inset-left));
+          right: max(10px, env(safe-area-inset-right));
+          bottom: calc(max(10px, env(safe-area-inset-bottom)) + 56px);
+          width: auto;
+          max-width: 340px;
+          margin: 0 auto;
+        }
+        .tool-circle-btn[data-tooltip]:hover::after,
+        .dock-btn[data-tooltip]:hover::after {
+          display: none;
+        }
+      }
+
+      @media (max-width: 600px) {
+        #btn-info-views,
+        #btn-shortcuts-help,
+        .tool-circle-btn {
+          width: 32px;
+          height: 32px;
+        }
+        #brand-badge {
+          height: 32px;
+          padding: 0 8px;
+          font-size: 11px;
+        }
+        #hud-clock,
+        .rci-bars,
+        #hud-bottom-left .status-divider:nth-of-type(2),
+        #hud-bottom-left .status-divider:last-of-type {
+          display: none;
+        }
+        .speed-btn {
+          width: 22px;
+          height: 22px;
+          font-size: 9px;
+        }
+        .dock-btn {
+          padding: 5px 8px;
+          font-size: 11px;
+        }
+        .road-asset-card {
+          min-width: 100px;
+          padding: 7px 9px;
+        }
+        #shortcuts-modal {
+          max-height: 82vh;
+          overflow-y: auto;
+          padding: 14px 16px;
+        }
+        .shortcuts-grid {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
       }
     </style>
   </head>
