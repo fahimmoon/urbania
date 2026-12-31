@@ -5,8 +5,10 @@ import type { Vec2 } from './core/types';
 import { CameraInputController } from './engine/CameraInputController';
 import { SceneManager } from './engine/SceneManager';
 import { SolidColliderRegistry } from './game/collision/SolidColliderRegistry';
+import { KeyboardManager } from './game/input/KeyboardManager';
 import { RoadCheckpointManager } from './game/props/RoadCheckpointManager';
 import { SecurityWallManager } from './game/props/SecurityWallProp';
+import { isVehiclePropId, VehiclePropManager } from './game/props/VehiclePropManager';
 import { WatchtowerManager } from './game/props/WatchtowerManager';
 import { DrivewayConnector } from './game/roads/DrivewayConnector';
 import { RoadChunkRenderer } from './roads/RoadChunkRenderer';
@@ -73,6 +75,14 @@ function bootstrap(): void {
   );
   watchtowerManager.init();
 
+  const vehiclePropManager = new VehiclePropManager(
+    sceneManager.scene,
+    simulation.state,
+    solidRegistry,
+    () => sceneManager.markShadowsDirty(),
+  );
+  vehiclePropManager.init();
+
   const securityWallManager = new SecurityWallManager(
     sceneManager.scene,
     simulation.state,
@@ -121,6 +131,7 @@ function bootstrap(): void {
     for (const key of dirtyChunks) {
       roadChunks.markChunkDirty(key);
     }
+    sceneManager.markShadowsDirty();
   };
   buildingPlacement.setOnBuildingsChanged(refreshDriveways);
   const unsubRoadRebuild = eventBus.on('road:graphRebuilt', refreshDriveways);
@@ -141,6 +152,11 @@ function bootstrap(): void {
     isWatchtowerSelected: () => simulation.state.selectedBuildingCatalogId === 'prop_security_watchtower_01',
     securityWallManager,
     isWallSelected: () => simulation.state.selectedBuildingCatalogId === 'prop_security_wall_01',
+    vehiclePropManager,
+    getSelectedVehiclePropType: () =>
+      isVehiclePropId(simulation.state.selectedBuildingCatalogId)
+        ? simulation.state.selectedBuildingCatalogId
+        : null,
   });
   cameraInput.init();
 
@@ -157,8 +173,45 @@ function bootstrap(): void {
     checkpointManager,
     watchtowerManager,
     securityWallManager,
+    roadGraph,
+    roadChunks,
+    vehiclePropManager,
   );
   hud.init();
+
+  const keyboard = new KeyboardManager({
+    onDockTab: (tab) => hud.activateDockTabPublic(tab),
+    onSelectTool: (tool) => hud.selectToolPublic(tool),
+    onEscape: () => {
+      if (hud.isShortcutsHelpOpen()) {
+        hud.closeShortcutsHelp();
+      } else {
+        cameraInput.cancelOrHand();
+      }
+    },
+    onRotate: (fine15Deg) => {
+      if (!hud.rotateInspectedIfAny(fine15Deg)) {
+        cameraInput.rotateActivePreview(fine15Deg ? (15 * Math.PI) / 180 : Math.PI / 2);
+      }
+    },
+    onFlip: () => {
+      if (!hud.flipInspectedIfAny()) {
+        cameraInput.flipActivePreview();
+      }
+    },
+    onToggleGrid: () => hud.toggleAngleSnapPublic(),
+    onOrbitKey: (dir, down) => cameraInput.setOrbitKey(dir, down),
+    onCenterCamera: () => cameraInput.centerCameraOnOrigin(),
+    onTogglePause: () => hud.togglePausePublic(),
+    onStepSpeed: (delta) => hud.stepSimSpeedPublic(delta),
+    onTogglePhotoMode: () => hud.togglePhotoMode(),
+    onToggleShortcutsHelp: () => hud.toggleShortcutsHelp(),
+    onInfoViewsToggle: () => hud.toggleInfoViews(),
+    isBuildMode: () => cameraInput.isBuildMode(),
+    onBuildOrbitRotate: (dir) => cameraInput.rotateActivePreview(dir * (Math.PI / 2)),
+  });
+  keyboard.init();
+  cameraInput.setPanState(keyboard.panState);
 
   let lastTimeMs = performance.now();
   let rafId = 0;
@@ -174,10 +227,17 @@ function bootstrap(): void {
     checkpointManager.update(dt);
     watchtowerManager.update(dt);
     securityWallManager.update(dt);
+    vehiclePropManager.update(dt);
     traffic.update(dt);
     pedestrians.update(dt);
     roadChunks.update(dt);
     hud.update(dt);
+    sceneManager.updateShadowTracking(
+      cameraInput.controls.target.x,
+      cameraInput.controls.target.z,
+      dt,
+      simulation.state.simSpeed > 0,
+    );
     sceneManager.update(dt);
 
     rafId = window.requestAnimationFrame(frame);
@@ -188,6 +248,8 @@ function bootstrap(): void {
   window.addEventListener('beforeunload', () => {
     window.cancelAnimationFrame(rafId);
     unsubRoadRebuild();
+    keyboard.dispose();
+    vehiclePropManager.dispose();
     securityWallManager.dispose();
     watchtowerManager.dispose();
     checkpointManager.dispose();

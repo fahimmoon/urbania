@@ -59,10 +59,25 @@ export const CIVIC_EEOB_01_SPEC: BuildingSpec = {
   ],
 };
 
+export const CIVIC_BLAIR_HOUSE_01_SPEC: BuildingSpec = {
+  id: 'civic_blair_house_01',
+  name: 'Blair House',
+  category: 'CIVIC',
+  lotWidth: 36.0,
+  lotDepth: 26.0,
+  buildCost: 1600,
+  residentCapacity: 0,
+  energyLabel: 'Presidential Guest House',
+  drivewayEntries: [
+    { localX: -4.0, localZ: 13.0, width: 12.0, dirX: 0, dirZ: 1, kind: 'walkway' },
+  ],
+};
+
 export const BUILDING_SPECS: Readonly<Record<string, BuildingSpec>> = {
   urbania_home_01: URBANIA_HOME_01_SPEC,
   civic_town_hall_01: CIVIC_TOWN_HALL_01_SPEC,
   civic_eeob_01: CIVIC_EEOB_01_SPEC,
+  civic_blair_house_01: CIVIC_BLAIR_HOUSE_01_SPEC,
 };
 
 export const BUILDING_CATALOG: Readonly<Record<string, BuildingCatalogEntry>> = {
@@ -101,6 +116,18 @@ export const BUILDING_CATALOG: Readonly<Record<string, BuildingCatalogEntry>> = 
     maxLevel: 1,
     baseCapacity: 0,
     serviceRadius: 180,
+  },
+  civic_blair_house_01: {
+    id: 'civic_blair_house_01',
+    name: 'Blair House',
+    category: 'CIVIC',
+    footprintWidth: 36.0,
+    footprintDepth: 26.0,
+    buildCost: 1600,
+    upkeepPerTick: 35,
+    maxLevel: 1,
+    baseCapacity: 0,
+    serviceRadius: 140,
   },
 };
 

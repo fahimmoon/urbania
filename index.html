@@ -334,7 +334,8 @@
       }
 
       #roads-drawer,
-      #services-drawer {
+      #services-drawer,
+      #vehicles-drawer {
         position: fixed;
         bottom: 64px;
         left: 50%;
@@ -351,7 +352,8 @@
       }
 
       #roads-drawer.open,
-      #services-drawer.open {
+      #services-drawer.open,
+      #vehicles-drawer.open {
         opacity: 1;
         transform: translate(-50%, 0);
         pointer-events: auto;
@@ -773,6 +775,104 @@
         background: var(--terracotta);
         color: #ffffff;
       }
+
+      #hud-root.photo-mode {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 150ms ease;
+      }
+
+      #btn-shortcuts-help {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: var(--parchment);
+        border: 1.5px solid var(--ink);
+        box-shadow: 0 2px 0 var(--ink);
+        color: var(--ink);
+        font-weight: 800;
+        font-size: 15px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      #btn-shortcuts-help.active {
+        background: var(--terracotta);
+        color: #ffffff;
+      }
+      #btn-shortcuts-help:active {
+        transform: translateY(1px);
+        box-shadow: 0 1px 0 var(--ink);
+      }
+
+      #shortcuts-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(28, 24, 20, 0.32);
+        pointer-events: auto;
+      }
+      #shortcuts-backdrop.open {
+        display: flex;
+      }
+      #shortcuts-modal {
+        width: min(92vw, 660px);
+        border-radius: 14px;
+        padding: 16px 20px;
+        background: var(--parchment);
+        border: 1.5px solid var(--ink);
+        box-shadow: 0 4px 0 var(--ink);
+        color: var(--ink);
+      }
+      .shortcuts-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 12px;
+        padding-bottom: 8px;
+        border-bottom: 1.5px solid rgba(44, 40, 36, 0.16);
+      }
+      .shortcuts-title {
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+      }
+      .shortcuts-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px 20px;
+      }
+      .shortcuts-group-title {
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--terracotta);
+        margin-bottom: 6px;
+      }
+      .shortcut-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        font-size: 12px;
+        padding: 3px 0;
+      }
+      .shortcut-key {
+        display: inline-block;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: #ffffff;
+        border: 1px solid var(--ink);
+        box-shadow: 0 1px 0 var(--ink);
+        font-weight: 700;
+        font-size: 11px;
+        white-space: nowrap;
+      }
     </style>
   </head>
   <body>
@@ -803,6 +903,14 @@
             </svg>
             <span>URBANIA</span>
           </div>
+
+          <button
+            id="btn-shortcuts-help"
+            class="hud-interactive"
+            type="button"
+            aria-label="Keyboard Shortcuts (?)"
+            title="Controls & Shortcuts (?)"
+          >?</button>
 
           <div id="info-views-menu" class="parchment-surface">
             <button class="info-pill-btn active" data-infoview="NONE" type="button">Off</button>
@@ -963,6 +1071,23 @@
               </div>
               <span class="road-asset-cost">$2,800</span>
             </button>
+            <button id="service-asset-blair" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="2" y="13" width="6.5" height="14" fill="#b55d47" />
+                  <polygon points="2,13 5.25,8.5 8.5,13" fill="#4b5561" />
+                  <rect x="8.5" y="11" width="7.5" height="16" fill="#f4efe4" />
+                  <rect x="16" y="13" width="7.5" height="14" fill="#eee7d8" />
+                  <polygon points="16,13 19.75,8.5 23.5,13" fill="#4b5561" />
+                  <rect x="23.5" y="13" width="6.5" height="14" fill="#b55d47" />
+                  <polygon points="23.5,13 26.75,8.5 30,13" fill="#4b5561" />
+                  <path d="M10.5 27v-4.5c0-1.2 3.5-1.2 3.5 0V27" fill="#2a5c45" />
+                </svg>
+                <span class="road-asset-name">Blair House</span>
+                <span class="road-asset-sub">Guest House • 36×26m</span>
+              </div>
+              <span class="road-asset-cost">$1,600</span>
+            </button>
             <button id="service-asset-checkpoint" class="road-asset-card" type="button">
               <div class="road-asset-top">
                 <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
@@ -1008,6 +1133,53 @@
                 <span class="road-asset-sub">Perimeter • Drag</span>
               </div>
               <span class="road-asset-cost">$40/m</span>
+            </button>
+          </div>
+
+          <div id="vehicles-drawer" class="parchment-surface hud-interactive">
+            <button id="vehicle-asset-beast" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 18h26v4H3z" fill="#2a313c" />
+                  <path d="M7 18l2.5-5h12l3 5" fill="#3a4554" />
+                  <circle cx="8" cy="22.5" r="2.2" fill="#f4f1ea" />
+                  <circle cx="24" cy="22.5" r="2.2" fill="#f4f1ea" />
+                  <line x1="4" y1="18" x2="4" y2="14" />
+                  <rect x="4" y="14" width="2.5" height="1.6" fill="#c84238" stroke="none" />
+                </svg>
+                <span class="road-asset-name">The Beast</span>
+                <span class="road-asset-sub">Limo • 4.8m</span>
+              </div>
+              <span class="road-asset-cost">$600</span>
+            </button>
+            <button id="vehicle-asset-suburban" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 17h24v5H4z" fill="#2e3642" />
+                  <path d="M6 17l2-5.5h14l2.5 5.5" fill="#465568" />
+                  <rect x="12" y="9.5" width="6" height="2" fill="#2c2824" />
+                  <circle cx="8.5" cy="22.5" r="2.3" fill="#f4f1ea" />
+                  <circle cx="23.5" cy="22.5" r="2.3" fill="#f4f1ea" />
+                </svg>
+                <span class="road-asset-name">Secret Service SUV</span>
+                <span class="road-asset-sub">Escort • 4.4m</span>
+              </div>
+              <span class="road-asset-cost">$450</span>
+            </button>
+            <button id="vehicle-asset-marine-one" class="road-asset-card" type="button">
+              <div class="road-asset-top">
+                <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="#2c2824" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="5" y1="9" x2="27" y2="9" />
+                  <line x1="16" y1="9" x2="16" y2="12" />
+                  <path d="M7 18c0-3.5 3-5.5 7-5.5h5c3 0 5 2 5 5.5v2H7v-2z" fill="#35523b" />
+                  <path d="M10 12.5h8l1.5 2h-11z" fill="#f4f1ea" />
+                  <path d="M24 17l5-2v4l-5-1" fill="#35523b" />
+                  <line x1="10" y1="22" x2="21" y2="22" />
+                </svg>
+                <span class="road-asset-name">Marine One</span>
+                <span class="road-asset-sub">Helicopter • 13.5m</span>
+              </div>
+              <span class="road-asset-cost">$1,800</span>
             </button>
           </div>
 
@@ -1164,8 +1336,52 @@
           <div id="inspect-road-row" class="inspect-sec-row" style="display: none">
             <button id="road-flip-dir-btn" class="inspect-sec-btn" type="button" style="width: 100%">⇄ Flip Direction</button>
           </div>
-          <button id="inspect-rotate-btn" class="inspect-sec-btn" type="button" style="display: none; width: 100%; margin-bottom: 6px;">Rotate 90°</button>
+          <div id="inspect-vehicle-row" class="inspect-sec-row" style="display: none">
+            <button id="veh-rotate-90-btn" class="inspect-sec-btn" type="button">↻ Rotate 90°</button>
+            <button id="veh-rotate-15-btn" class="inspect-sec-btn" type="button">↻ +15°</button>
+            <button id="veh-flip-180-btn" class="inspect-sec-btn" type="button">⇄ Flip 180°</button>
+            <button id="veh-strobes-btn" class="inspect-sec-btn" type="button">🚨 Strobes: Off</button>
+          </div>
+          <button id="inspect-rotate-btn" type="button" class="inspect-sec-btn" style="display: none; width: 100%; margin-bottom: 6px;">Rotate 90°</button>
           <button id="inspect-bulldoze" type="button">Bulldoze</button>
+        </div>
+      </div>
+
+      <!-- Compact Parchment Keyboard Shortcuts Help Modal -->
+      <div id="shortcuts-backdrop" class="hud-interactive">
+        <div id="shortcuts-modal" class="parchment-surface">
+          <div class="shortcuts-header">
+            <span class="shortcuts-title">Controls &amp; Shortcuts</span>
+            <button id="shortcuts-close" class="inspect-close" type="button" aria-label="Close">×</button>
+          </div>
+          <div class="shortcuts-grid">
+            <div>
+              <div class="shortcuts-group-title">Build &amp; Tools</div>
+              <div class="shortcut-row"><span>Roads / Homes / Shops</span><span class="shortcut-key">1 · 2 · 3</span></div>
+              <div class="shortcut-row"><span>Services / Vehicles</span><span class="shortcut-key">4 · 5</span></div>
+              <div class="shortcut-row"><span>Inspect &amp; Edit</span><span class="shortcut-key">I</span></div>
+              <div class="shortcut-row"><span>Demolish / Bulldoze</span><span class="shortcut-key">X / Del</span></div>
+              <div class="shortcut-row"><span>Info Views</span><span class="shortcut-key">N</span></div>
+              <div class="shortcut-row"><span>Cancel / Hand Tool</span><span class="shortcut-key">Esc</span></div>
+            </div>
+            <div>
+              <div class="shortcuts-group-title">Camera &amp; Placement</div>
+              <div class="shortcut-row"><span>Pan Camera (Shift Sprint)</span><span class="shortcut-key">WASD / Arrows</span></div>
+              <div class="shortcut-row"><span>Orbit Left / Right</span><span class="shortcut-key">Q / E</span></div>
+              <div class="shortcut-row"><span>Center on White House</span><span class="shortcut-key">Home / C</span></div>
+              <div class="shortcut-row"><span>Rotate +90° / +15°</span><span class="shortcut-key">R / Shift+R</span></div>
+              <div class="shortcut-row"><span>Flip 180° / One-Way Dir</span><span class="shortcut-key">F</span></div>
+              <div class="shortcut-row"><span>Build Grid &amp; Snap</span><span class="shortcut-key">G</span></div>
+            </div>
+            <div>
+              <div class="shortcuts-group-title">Sim, Photo Mode &amp; Debug</div>
+              <div class="shortcut-row"><span>Pause / Resume Clock</span><span class="shortcut-key">P / Space</span></div>
+              <div class="shortcut-row"><span>Sim Speed Down / Up</span><span class="shortcut-key">- / =</span></div>
+              <div class="shortcut-row"><span>Clean Photo Mode</span><span class="shortcut-key">Tab</span></div>
+              <div class="shortcut-row"><span>FPS &amp; Draw Calls</span><span class="shortcut-key">F3</span></div>
+              <div class="shortcut-row"><span>Controls Help</span><span class="shortcut-key">H / ?</span></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

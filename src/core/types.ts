@@ -252,6 +252,21 @@ export interface CityMetrics {
   activeIncidents: number;
 }
 
+export type VehiclePropType =
+  | 'prop_vehicle_beast_01'
+  | 'prop_vehicle_suburban_01'
+  | 'prop_vehicle_marine_one_01';
+
+export interface PlacedVehiclePropRecord {
+  id: string;
+  type: VehiclePropType;
+  x: number;
+  y: number;
+  z: number;
+  rotationY: number;
+  strobesOn: boolean;
+}
+
 export interface CityState {
   version: number;
   simTimeSeconds: number;
@@ -268,6 +283,7 @@ export interface CityState {
   signals: Record<string, IntersectionSignalState>;
   buildings: Record<string, BuildingInstanceState>;
   vehicles: Record<string, VehicleAgentState>;
+  placedVehicles?: Record<string, PlacedVehiclePropRecord>;
   citizens: Record<string, CitizenRecord>;
   incidents: Record<string, EmergencyIncident>;
   metrics: CityMetrics;

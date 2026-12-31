@@ -19,6 +19,7 @@ export function createInitialCityState(): CityState {
     signals: {},
     buildings: {},
     vehicles: {},
+    placedVehicles: {},
     citizens: {},
     incidents: {},
     metrics: {

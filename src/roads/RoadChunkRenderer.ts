@@ -4,6 +4,7 @@ import { TextureLibrary } from '../assets/TextureLibrary';
 import { ScratchMath } from '../core/ScratchMath';
 import type { CityState, LifecycleModule, RoadNode, RoadSegment, Vec2 } from '../core/types';
 import { URBANIA_THEME } from '../theme/UrbaniaTheme';
+import { getUrbaniaTextures } from '../theme/UrbaniaTextures';
 import {
   MITER_THRESHOLD_RAD,
   ROAD_2LANE_CARRIAGEWAY_WIDTH,
@@ -148,24 +149,33 @@ export class RoadChunkRenderer implements LifecycleModule {
     const internalTex = texLib.getInternalCampusAsphaltTexture();
     const sidewalkTex = texLib.getSidewalkTexture();
     const crosswalkTex = texLib.getCrosswalkTexture();
+    const pbrTex = getUrbaniaTextures();
 
     this.asphaltMat = new THREE.MeshStandardMaterial({
       map: asphaltTex,
+      bumpMap: pbrTex.asphaltAggregateBump,
+      bumpScale: 0.012,
       roughness: 0.86,
       metalness: 0.04,
     });
     this.asphaltDashedMat = new THREE.MeshStandardMaterial({
       map: dashedTex,
+      bumpMap: pbrTex.asphaltAggregateBump,
+      bumpScale: 0.012,
       roughness: 0.86,
       metalness: 0.04,
     });
     this.asphaltOneWayMat = new THREE.MeshStandardMaterial({
       map: oneWayTex,
+      bumpMap: pbrTex.asphaltAggregateBump,
+      bumpScale: 0.012,
       roughness: 0.90,
       metalness: 0.0,
     });
     this.asphaltInternalMat = new THREE.MeshStandardMaterial({
       map: internalTex,
+      bumpMap: pbrTex.asphaltAggregateBump,
+      bumpScale: 0.012,
       roughness: 0.90,
       metalness: 0.0,
     });
@@ -179,6 +189,8 @@ export class RoadChunkRenderer implements LifecycleModule {
     });
     this.sidewalkMat = new THREE.MeshStandardMaterial({
       map: sidewalkTex,
+      bumpMap: pbrTex.sidewalkPaversBump,
+      bumpScale: 0.015,
       roughness: 0.84,
       metalness: 0.02,
     });

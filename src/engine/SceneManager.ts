@@ -3,6 +3,7 @@ import { TextureLibrary } from '../assets/TextureLibrary';
 import type { LifecycleModule } from '../core/types';
 import { StylizedMaterialFactory } from '../theme/StylizedMaterialFactory';
 import { URBANIA_THEME, type ThemePreset } from '../theme/UrbaniaTheme';
+import { updateUrbaniaWaterTexture } from '../theme/UrbaniaTextures';
 
 export interface SceneManagerOptions {
   container: HTMLElement;
@@ -159,6 +160,7 @@ export class SceneManager implements LifecycleModule {
   }
 
   update(dt: number): void {
+    updateUrbaniaWaterTexture(dt);
     this.frameCount++;
     this.fpsAccumSec += dt;
     this.hudAccumSec += dt;

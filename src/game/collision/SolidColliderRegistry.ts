@@ -142,6 +142,23 @@ export class SolidColliderRegistry {
       sinY,
     });
 
+    if (building.specId === 'civic_blair_house_01') {
+      this.boxes.push({
+        id: `${building.id}_blair_main`,
+        buildingId: building.id,
+        cx: building.position.x,
+        cz: building.position.z,
+        halfW: 17.8,
+        halfD: 12.8,
+        minY: 0,
+        maxY: 12.5,
+        cosY,
+        sinY,
+        cameraSolid: true,
+      });
+      return;
+    }
+
     if (building.specId === 'civic_eeob_01') {
       for (const spec of EEOB_COMPOUND_BOXES) {
         this.boxes.push({

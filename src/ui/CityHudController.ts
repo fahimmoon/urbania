@@ -11,6 +11,11 @@ import type {
 } from '../core/types';
 import type { RoadCheckpointManager } from '../game/props/RoadCheckpointManager';
 import type { SecurityWallManager } from '../game/props/SecurityWallProp';
+import {
+  isVehiclePropId,
+  VEHICLE_PROP_SPECS,
+  type VehiclePropManager,
+} from '../game/props/VehiclePropManager';
 import type { WatchtowerManager } from '../game/props/WatchtowerManager';
 import type { RoadChunkRenderer } from '../roads/RoadChunkRenderer';
 import type { RoadGraph } from '../roads/RoadGraph';
@@ -28,6 +33,7 @@ export class CityHudController implements LifecycleModule {
   private readonly checkpointManager: RoadCheckpointManager | null;
   private readonly watchtowerManager: WatchtowerManager | null;
   private readonly securityWallManager: SecurityWallManager | null;
+  private readonly vehiclePropManager: VehiclePropManager | null;
   private readonly roadGraph: RoadGraph | null;
   private readonly roadChunks: RoadChunkRenderer | null;
 
@@ -85,9 +91,14 @@ export class CityHudController implements LifecycleModule {
   private readonly servicesDrawerEl = document.getElementById('services-drawer');
   private readonly btnServiceTownHall = document.getElementById('service-asset-townhall');
   private readonly btnServiceEeob = document.getElementById('service-asset-eeob');
+  private readonly btnServiceBlair = document.getElementById('service-asset-blair');
   private readonly btnServiceCheckpoint = document.getElementById('service-asset-checkpoint');
   private readonly btnServiceWatchtower = document.getElementById('service-asset-watchtower');
   private readonly btnServiceWall = document.getElementById('service-asset-wall');
+  private readonly vehiclesDrawerEl = document.getElementById('vehicles-drawer');
+  private readonly btnVehicleBeast = document.getElementById('vehicle-asset-beast');
+  private readonly btnVehicleSuburban = document.getElementById('vehicle-asset-suburban');
+  private readonly btnVehicleMarineOne = document.getElementById('vehicle-asset-marine-one');
   private readonly btnStraight = document.getElementById('road-straight');
   private readonly btnCurve = document.getElementById('road-curve');
   private readonly btnSnap = document.getElementById('road-snap');
@@ -128,6 +139,11 @@ export class CityHudController implements LifecycleModule {
   private readonly wtAlertBtn = document.getElementById('wt-alert-btn');
   private readonly inspectRoadRowEl = document.getElementById('inspect-road-row');
   private readonly roadFlipDirBtn = document.getElementById('road-flip-dir-btn');
+  private readonly inspectVehicleRowEl = document.getElementById('inspect-vehicle-row');
+  private readonly vehRotate90Btn = document.getElementById('veh-rotate-90-btn');
+  private readonly vehRotate15Btn = document.getElementById('veh-rotate-15-btn');
+  private readonly vehFlip180Btn = document.getElementById('veh-flip-180-btn');
+  private readonly vehStrobesBtn = document.getElementById('veh-strobes-btn');
   private readonly inspectRotateBtn = document.getElementById('inspect-rotate-btn');
   private readonly placementPillEl = document.getElementById('placement-action-pill');
   private readonly btnPlaceRotate = document.getElementById('btn-place-rotate');
@@ -137,8 +153,13 @@ export class CityHudController implements LifecycleModule {
   private readonly taxBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.tax-btn'));
   private readonly inspectCloseBtn = document.getElementById('inspect-close');
   private readonly inspectBulldozeBtn = document.getElementById('inspect-bulldoze');
+  private readonly hudRootEl = document.getElementById('hud-root');
+  private readonly btnShortcutsHelp = document.getElementById('btn-shortcuts-help');
+  private readonly shortcutsBackdropEl = document.getElementById('shortcuts-backdrop');
+  private readonly shortcutsCloseBtn = document.getElementById('shortcuts-close');
+  private shortcutsOpen = false;
+  private photoMode = false;
 
-  private readonly onKeyDownBound = (e: KeyboardEvent) => this.handleKeyDown(e);
   private unsubTool: (() => void) | null = null;
   private unsubSpeed: (() => void) | null = null;
   private unsubInspect: (() => void) | null = null;
@@ -152,6 +173,7 @@ export class CityHudController implements LifecycleModule {
     securityWallManager?: SecurityWallManager,
     roadGraph?: RoadGraph,
     roadChunks?: RoadChunkRenderer,
+    vehiclePropManager?: VehiclePropManager,
   ) {
     this.state = state;
     this.eventBus = eventBus;
@@ -161,6 +183,7 @@ export class CityHudController implements LifecycleModule {
     this.securityWallManager = securityWallManager ?? null;
     this.roadGraph = roadGraph ?? null;
     this.roadChunks = roadChunks ?? null;
+    this.vehiclePropManager = vehiclePropManager ?? null;
   }
 
   init(): void {
@@ -220,6 +243,11 @@ export class CityHudController implements LifecycleModule {
       this.selectTool('build');
       this.syncDomIfChanged();
     });
+    this.btnServiceBlair?.addEventListener('click', () => {
+      this.state.selectedBuildingCatalogId = 'civic_blair_house_01';
+      this.selectTool('build');
+      this.syncDomIfChanged();
+    });
     this.btnServiceCheckpoint?.addEventListener('click', () => {
       this.state.selectedBuildingCatalogId = 'prop_road_checkpoint_01';
       this.selectTool('build');
@@ -232,6 +260,21 @@ export class CityHudController implements LifecycleModule {
     });
     this.btnServiceWall?.addEventListener('click', () => {
       this.state.selectedBuildingCatalogId = 'prop_security_wall_01';
+      this.selectTool('build');
+      this.syncDomIfChanged();
+    });
+    this.btnVehicleBeast?.addEventListener('click', () => {
+      this.state.selectedBuildingCatalogId = 'prop_vehicle_beast_01';
+      this.selectTool('build');
+      this.syncDomIfChanged();
+    });
+    this.btnVehicleSuburban?.addEventListener('click', () => {
+      this.state.selectedBuildingCatalogId = 'prop_vehicle_suburban_01';
+      this.selectTool('build');
+      this.syncDomIfChanged();
+    });
+    this.btnVehicleMarineOne?.addEventListener('click', () => {
+      this.state.selectedBuildingCatalogId = 'prop_vehicle_marine_one_01';
       this.selectTool('build');
       this.syncDomIfChanged();
     });
@@ -252,6 +295,8 @@ export class CityHudController implements LifecycleModule {
           this.watchtowerManager?.removeTower(this.inspectedBuildingId);
         } else if (this.inspectedBuildingId.startsWith('wall_')) {
           this.securityWallManager?.removeWall(this.inspectedBuildingId);
+        } else if (this.inspectedBuildingId.startsWith('vehprop_')) {
+          this.vehiclePropManager?.removeVehicle(this.inspectedBuildingId);
         } else if (this.inspectedBuildingId.startsWith('seg_')) {
           const dirty = this.roadGraph?.removeRoadSegment(this.inspectedBuildingId) ?? [];
           for (const key of dirty) {
@@ -321,11 +366,34 @@ export class CityHudController implements LifecycleModule {
         this.syncDomIfChanged();
       }
     });
+    this.vehRotate90Btn?.addEventListener('click', () => {
+      if (this.inspectedBuildingId?.startsWith('vehprop_')) {
+        this.vehiclePropManager?.rotateVehicle(this.inspectedBuildingId, Math.PI / 2);
+      }
+    });
+    this.vehRotate15Btn?.addEventListener('click', () => {
+      if (this.inspectedBuildingId?.startsWith('vehprop_')) {
+        this.vehiclePropManager?.rotateVehicle(this.inspectedBuildingId, (15 * Math.PI) / 180);
+      }
+    });
+    this.vehFlip180Btn?.addEventListener('click', () => {
+      if (this.inspectedBuildingId?.startsWith('vehprop_')) {
+        this.vehiclePropManager?.rotateVehicle(this.inspectedBuildingId, Math.PI);
+      }
+    });
+    this.vehStrobesBtn?.addEventListener('click', () => {
+      if (this.inspectedBuildingId?.startsWith('vehprop_')) {
+        this.vehiclePropManager?.toggleStrobes(this.inspectedBuildingId);
+        this.syncDomIfChanged();
+      }
+    });
     this.btnPlaceRotate?.addEventListener('click', () => {
       if (this.state.selectedBuildingCatalogId === 'prop_road_checkpoint_01') {
         this.checkpointManager?.toggleFlip();
       } else if (this.state.selectedBuildingCatalogId === 'prop_security_watchtower_01') {
         this.watchtowerManager?.rotatePreview(Math.PI / 2);
+      } else if (isVehiclePropId(this.state.selectedBuildingCatalogId)) {
+        this.vehiclePropManager?.rotatePreview(Math.PI / 2);
       } else {
         this.buildingPlacement.rotatePreview(Math.PI / 2);
       }
@@ -337,6 +405,8 @@ export class CityHudController implements LifecycleModule {
         this.checkpointManager?.toggleFlip();
       } else if (this.state.selectedBuildingCatalogId === 'prop_security_watchtower_01') {
         this.watchtowerManager?.rotatePreview(Math.PI);
+      } else if (isVehiclePropId(this.state.selectedBuildingCatalogId)) {
+        this.vehiclePropManager?.flipPreview180();
       } else {
         this.buildingPlacement.rotatePreview(Math.PI);
       }
@@ -393,7 +463,13 @@ export class CityHudController implements LifecycleModule {
       }
     });
 
-    window.addEventListener('keydown', this.onKeyDownBound);
+    this.btnShortcutsHelp?.addEventListener('click', () => this.toggleShortcutsHelp());
+    this.shortcutsCloseBtn?.addEventListener('click', () => this.closeShortcutsHelp());
+    this.shortcutsBackdropEl?.addEventListener('click', (e) => {
+      if (e.target === this.shortcutsBackdropEl) {
+        this.closeShortcutsHelp();
+      }
+    });
 
     this.unsubTool = this.eventBus.on('tool:changed', ({ toolMode }) => {
       this.state.toolMode = toolMode;
@@ -403,11 +479,14 @@ export class CityHudController implements LifecycleModule {
         this.activeDockTab =
           this.state.selectedBuildingCatalogId === 'civic_town_hall_01' ||
           this.state.selectedBuildingCatalogId === 'civic_eeob_01' ||
+          this.state.selectedBuildingCatalogId === 'civic_blair_house_01' ||
           this.state.selectedBuildingCatalogId === 'prop_road_checkpoint_01' ||
           this.state.selectedBuildingCatalogId === 'prop_security_watchtower_01' ||
           this.state.selectedBuildingCatalogId === 'prop_security_wall_01'
             ? 'services'
-            : 'homes';
+            : isVehiclePropId(this.state.selectedBuildingCatalogId)
+              ? 'vehicles'
+              : 'homes';
       } else if (toolMode === 'hand' || toolMode === 'inspect' || toolMode === 'bulldoze') {
         this.activeDockTab = null;
       }
@@ -439,7 +518,6 @@ export class CityHudController implements LifecycleModule {
   }
 
   dispose(): void {
-    window.removeEventListener('keydown', this.onKeyDownBound);
     this.unsubTool?.();
     this.unsubSpeed?.();
     this.unsubInspect?.();
@@ -448,38 +526,91 @@ export class CityHudController implements LifecycleModule {
     this.unsubInspect = null;
   }
 
-  private handleKeyDown(event: KeyboardEvent): void {
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
-      return;
-    }
+  activateDockTabPublic(tab: Exclude<DockTab, null>): void {
+    this.activateDockTab(tab);
+  }
 
-    if (event.code === 'Space') {
-      event.preventDefault();
-      this.setSimSpeed(this.state.simSpeed === 0 ? 1 : 0);
-      return;
-    }
+  selectToolPublic(toolMode: ToolMode): void {
+    this.selectTool(toolMode);
+  }
 
-    const key = event.key.toLowerCase();
-    if (key === '1') {
-      this.setSimSpeed(1);
-    } else if (key === '2') {
-      this.setSimSpeed(2);
-    } else if (key === '3') {
-      this.setSimSpeed(3);
-    } else if (key === 'i') {
-      this.infoMenuOpen = !this.infoMenuOpen;
+  toggleAngleSnapPublic(): void {
+    this.toggleAngleSnap();
+  }
+
+  togglePausePublic(): void {
+    this.setSimSpeed(this.state.simSpeed === 0 ? 1 : 0);
+  }
+
+  stepSimSpeedPublic(delta: -1 | 1): void {
+    const next = Math.max(0, Math.min(3, this.state.simSpeed + delta)) as SimSpeed;
+    this.setSimSpeed(next);
+  }
+
+  toggleInfoViews(): void {
+    this.infoMenuOpen = !this.infoMenuOpen;
+    this.syncDomIfChanged();
+  }
+
+  togglePhotoMode(): void {
+    this.photoMode = !this.photoMode;
+    this.hudRootEl?.classList.toggle('photo-mode', this.photoMode);
+  }
+
+  isShortcutsHelpOpen(): boolean {
+    return this.shortcutsOpen;
+  }
+
+  toggleShortcutsHelp(): void {
+    this.shortcutsOpen = !this.shortcutsOpen;
+    this.shortcutsBackdropEl?.classList.toggle('open', this.shortcutsOpen);
+    this.btnShortcutsHelp?.classList.toggle('active', this.shortcutsOpen);
+  }
+
+  closeShortcutsHelp(): void {
+    if (!this.shortcutsOpen) return;
+    this.shortcutsOpen = false;
+    this.shortcutsBackdropEl?.classList.remove('open');
+    this.btnShortcutsHelp?.classList.remove('active');
+  }
+
+  rotateInspectedIfAny(fine15Deg: boolean): boolean {
+    if (!this.inspectedBuildingId) return false;
+    const rad = fine15Deg ? (15 * Math.PI) / 180 : Math.PI / 2;
+    if (this.inspectedBuildingId.startsWith('vehprop_')) {
+      this.vehiclePropManager?.rotateVehicle(this.inspectedBuildingId, rad);
+      return true;
+    }
+    if (this.inspectedBuildingId.startsWith('wt_')) {
+      this.watchtowerManager?.rotateTower90(this.inspectedBuildingId);
+      return true;
+    }
+    if (!this.inspectedBuildingId.startsWith('chk_') && !this.inspectedBuildingId.startsWith('seg_') && !this.inspectedBuildingId.startsWith('wall_')) {
+      this.buildingPlacement.rotateBuilding90(this.inspectedBuildingId);
+      return true;
+    }
+    return false;
+  }
+
+  flipInspectedIfAny(): boolean {
+    if (!this.inspectedBuildingId) return false;
+    if (this.inspectedBuildingId.startsWith('vehprop_')) {
+      this.vehiclePropManager?.rotateVehicle(this.inspectedBuildingId, Math.PI);
+      return true;
+    }
+    if (this.inspectedBuildingId.startsWith('chk_')) {
+      this.checkpointManager?.flipCheckpoint180(this.inspectedBuildingId);
+      return true;
+    }
+    if (this.inspectedBuildingId.startsWith('seg_') && this.roadGraph && this.roadChunks) {
+      const dirty = this.roadGraph.flipOneWayDirection(this.inspectedBuildingId);
+      for (const key of dirty) {
+        this.roadChunks.markChunkDirty(key);
+      }
       this.syncDomIfChanged();
-    } else if (key === 'h') {
-      this.activateDockTab('homes');
-    } else if (key === 'c') {
-      this.activateDockTab('shops');
-    } else if (key === 's') {
-      this.activateDockTab('services');
-    } else if (key === 'v') {
-      this.activateDockTab('vehicles');
-    } else if (key === 'g') {
-      this.toggleAngleSnap();
+      return true;
     }
+    return false;
   }
 
   private setSimSpeed(speed: SimSpeed): void {
@@ -509,11 +640,17 @@ export class CityHudController implements LifecycleModule {
       if (
         this.state.selectedBuildingCatalogId !== 'civic_town_hall_01' &&
         this.state.selectedBuildingCatalogId !== 'civic_eeob_01' &&
+        this.state.selectedBuildingCatalogId !== 'civic_blair_house_01' &&
         this.state.selectedBuildingCatalogId !== 'prop_road_checkpoint_01' &&
         this.state.selectedBuildingCatalogId !== 'prop_security_watchtower_01' &&
         this.state.selectedBuildingCatalogId !== 'prop_security_wall_01'
       ) {
         this.state.selectedBuildingCatalogId = 'civic_town_hall_01';
+      }
+      this.selectTool('build');
+    } else if (tab === 'vehicles') {
+      if (!isVehiclePropId(this.state.selectedBuildingCatalogId)) {
+        this.state.selectedBuildingCatalogId = 'prop_vehicle_beast_01';
       }
       this.selectTool('build');
     } else {
@@ -580,6 +717,21 @@ export class CityHudController implements LifecycleModule {
       });
       this.roadsDrawerEl?.classList.toggle('open', this.activeDockTab === 'roads');
       this.servicesDrawerEl?.classList.toggle('open', this.activeDockTab === 'services');
+      this.vehiclesDrawerEl?.classList.toggle('open', this.activeDockTab === 'vehicles');
+    }
+    if (this.activeDockTab === 'vehicles') {
+      this.btnVehicleBeast?.classList.toggle(
+        'active',
+        this.state.selectedBuildingCatalogId === 'prop_vehicle_beast_01',
+      );
+      this.btnVehicleSuburban?.classList.toggle(
+        'active',
+        this.state.selectedBuildingCatalogId === 'prop_vehicle_suburban_01',
+      );
+      this.btnVehicleMarineOne?.classList.toggle(
+        'active',
+        this.state.selectedBuildingCatalogId === 'prop_vehicle_marine_one_01',
+      );
     }
     if (this.activeDockTab === 'services') {
       this.btnServiceTownHall?.classList.toggle(
@@ -589,6 +741,10 @@ export class CityHudController implements LifecycleModule {
       this.btnServiceEeob?.classList.toggle(
         'active',
         this.state.selectedBuildingCatalogId === 'civic_eeob_01',
+      );
+      this.btnServiceBlair?.classList.toggle(
+        'active',
+        this.state.selectedBuildingCatalogId === 'civic_blair_house_01',
       );
       this.btnServiceCheckpoint?.classList.toggle(
         'active',
@@ -658,7 +814,8 @@ export class CityHudController implements LifecycleModule {
         this.state.selectedBuildingCatalogId !== 'prop_security_wall_01';
       const showFlip =
         (this.state.toolMode === 'build' &&
-          this.state.selectedBuildingCatalogId === 'prop_road_checkpoint_01') ||
+          (this.state.selectedBuildingCatalogId === 'prop_road_checkpoint_01' ||
+            isVehiclePropId(this.state.selectedBuildingCatalogId))) ||
         (this.state.toolMode === 'road' && this.state.selectedRoadType === 'road_one_way_01');
       if (this.btnPlaceRotate) this.btnPlaceRotate.style.display = showRotate ? 'flex' : 'none';
       if (this.btnPlaceFlip) this.btnPlaceFlip.style.display = showFlip ? 'flex' : 'none';
@@ -680,8 +837,22 @@ export class CityHudController implements LifecycleModule {
       !inspectedRoad && !inspectedWall && !inspectedWt && this.inspectedBuildingId && this.inspectedBuildingId.startsWith('chk_')
         ? this.checkpointManager?.checkpoints.find((c) => c.id === this.inspectedBuildingId) ?? null
         : null;
+    const inspectedVeh =
+      !inspectedRoad &&
+      !inspectedWall &&
+      !inspectedWt &&
+      !inspectedChk &&
+      this.inspectedBuildingId &&
+      this.inspectedBuildingId.startsWith('vehprop_')
+        ? this.vehiclePropManager?.vehicles.find((v) => v.id === this.inspectedBuildingId) ?? null
+        : null;
     const inspected =
-      !inspectedRoad && !inspectedWall && !inspectedWt && !inspectedChk && this.inspectedBuildingId
+      !inspectedRoad &&
+      !inspectedWall &&
+      !inspectedWt &&
+      !inspectedChk &&
+      !inspectedVeh &&
+      this.inspectedBuildingId
         ? this.buildingPlacement.buildings.find((b) => b.id === this.inspectedBuildingId) ?? null
         : null;
     const inspectOpen =
@@ -689,7 +860,8 @@ export class CityHudController implements LifecycleModule {
       inspectedChk !== null ||
       inspectedWt !== null ||
       inspectedWall !== null ||
-      inspectedRoad !== null;
+      inspectedRoad !== null ||
+      inspectedVeh !== null;
     if (inspectOpen !== this.lastInspectOpen) {
       this.lastInspectOpen = inspectOpen;
       this.inspectCardEl?.classList.toggle('open', inspectOpen);
@@ -704,7 +876,50 @@ export class CityHudController implements LifecycleModule {
       this.inspectRoadRowEl.style.display =
         inspectedRoad && inspectedRoad.roadType === 'road_one_way_01' ? 'flex' : 'none';
     }
-    if (inspectedWt) {
+    if (this.inspectVehicleRowEl) {
+      this.inspectVehicleRowEl.style.display = inspectedVeh ? 'flex' : 'none';
+    }
+    if (inspectedVeh) {
+      const spec = VEHICLE_PROP_SPECS[inspectedVeh.type];
+      if (this.inspectTitleEl && this.lastInspectTitle !== spec.label) {
+        this.lastInspectTitle = spec.label;
+        this.inspectTitleEl.textContent = spec.label;
+      }
+      if (this.inspectStatusEl && this.lastInspectStatus !== 'PRESIDENTIAL FLEET') {
+        this.lastInspectStatus = 'PRESIDENTIAL FLEET';
+        this.inspectStatusEl.textContent = 'PRESIDENTIAL FLEET';
+      }
+      if (this.inspectRow2LabelEl && this.lastInspectRow2Label !== 'Class') {
+        this.lastInspectRow2Label = 'Class';
+        this.inspectRow2LabelEl.textContent = 'Class';
+      }
+      if (this.inspectResidentsEl && this.lastInspectResidents !== spec.subtitle) {
+        this.lastInspectResidents = spec.subtitle;
+        this.inspectResidentsEl.textContent = spec.subtitle;
+      }
+      if (this.inspectRow3LabelEl && this.lastInspectRow3Label !== 'Heading') {
+        this.lastInspectRow3Label = 'Heading';
+        this.inspectRow3LabelEl.textContent = 'Heading';
+      }
+      const deg = Math.round((((inspectedVeh.rotationY * 180) / Math.PI) % 360 + 360) % 360);
+      const degStr = `${deg}°`;
+      if (this.inspectEnergyEl && this.lastInspectEnergy !== degStr) {
+        this.lastInspectEnergy = degStr;
+        this.inspectEnergyEl.textContent = degStr;
+      }
+      if (this.inspectTaxRowEl) this.inspectTaxRowEl.style.display = 'none';
+      if (this.inspectSecurityRowEl) this.inspectSecurityRowEl.style.display = 'none';
+      this.lastInspectIsCivic = null;
+      if (this.vehStrobesBtn) {
+        this.vehStrobesBtn.style.display = spec.supportsStrobes ? 'inline-flex' : 'none';
+        this.vehStrobesBtn.textContent = inspectedVeh.strobesOn
+          ? '🚨 Strobes: On'
+          : '🚨 Strobes: Off';
+        this.vehStrobesBtn.classList.toggle('active', inspectedVeh.strobesOn);
+      }
+      if (this.inspectRotateBtn) this.inspectRotateBtn.style.display = 'none';
+      if (this.inspectBulldozeBtn) this.inspectBulldozeBtn.textContent = 'Remove';
+    } else if (inspectedWt) {
       const mode = inspectedWt.instance.getAlertMode();
       const slOn = inspectedWt.instance.isSearchlightEnabled();
       if (this.inspectTitleEl && this.lastInspectTitle !== 'Security Watchtower') {
@@ -852,11 +1067,14 @@ export class CityHudController implements LifecycleModule {
       if (this.inspectBulldozeBtn) this.inspectBulldozeBtn.textContent = 'Bulldoze';
       const isTownHall = inspected.specId === 'civic_town_hall_01';
       const isEeob = inspected.specId === 'civic_eeob_01';
-      const titleStr = isEeob
-        ? 'Eisenhower Executive Office Building'
-        : isTownHall
-          ? 'Urbania Town Hall'
-          : 'Modern Stepped Home';
+      const isBlair = inspected.specId === 'civic_blair_house_01';
+      const titleStr = isBlair
+        ? 'Blair House'
+        : isEeob
+          ? 'Eisenhower Executive Office Building'
+          : isTownHall
+            ? 'Urbania Town Hall'
+            : 'Modern Stepped Home';
       if (titleStr !== this.lastInspectTitle) {
         this.lastInspectTitle = titleStr;
         if (this.inspectTitleEl) this.inspectTitleEl.textContent = titleStr;
@@ -868,44 +1086,50 @@ export class CityHudController implements LifecycleModule {
       );
       const statusStr =
         inspected.stage === 'complete' && pct >= 100
-          ? isEeob
-            ? 'French Second Empire (1888)'
-            : isTownHall
-              ? 'Active Local Government'
-              : 'Occupied'
+          ? isBlair
+            ? 'Presidential Guest House (1824)'
+            : isEeob
+              ? 'French Second Empire (1888)'
+              : isTownHall
+                ? 'Active Local Government'
+                : 'Occupied'
           : `Under Construction (${pct}%)`;
       if (statusStr !== this.lastInspectStatus) {
         this.lastInspectStatus = statusStr;
         if (this.inspectStatusEl) this.inspectStatusEl.textContent = statusStr;
       }
 
-      const row2Label = isEeob ? 'Style' : isTownHall ? 'City Population' : 'Residents';
+      const row2Label = isBlair || isEeob ? 'Style' : isTownHall ? 'City Population' : 'Residents';
       if (row2Label !== this.lastInspectRow2Label) {
         this.lastInspectRow2Label = row2Label;
         if (this.inspectRow2LabelEl) this.inspectRow2LabelEl.textContent = row2Label;
       }
 
-      const resStr = isEeob
-        ? 'French Second Empire (1888)'
-        : isTownHall
-          ? totalPop.toLocaleString('en-US')
-          : `${inspected.residents} / ${inspected.maxResidents}`;
+      const resStr = isBlair
+        ? 'Federal & Greek Revival Townhouses'
+        : isEeob
+          ? 'French Second Empire (1888)'
+          : isTownHall
+            ? totalPop.toLocaleString('en-US')
+            : `${inspected.residents} / ${inspected.maxResidents}`;
       if (resStr !== this.lastInspectResidents) {
         this.lastInspectResidents = resStr;
         if (this.inspectResidentsEl) this.inspectResidentsEl.textContent = resStr;
       }
 
-      const row3Label = isEeob ? 'Features' : isTownHall ? 'Helipad Status' : 'Energy';
+      const row3Label = isBlair || isEeob ? 'Features' : isTownHall ? 'Helipad Status' : 'Energy';
       if (row3Label !== this.lastInspectRow3Label) {
         this.lastInspectRow3Label = row3Label;
         if (this.inspectRow3LabelEl) this.inspectRow3LabelEl.textContent = row3Label;
       }
 
-      const energyStr = isEeob
-        ? 'Double Courtyards · Verdigris Copper Roofs · Executive Federal Offices'
-        : isTownHall
-          ? 'Ready (Civic Airpad)'
-          : 'Solar Assisted';
+      const energyStr = isBlair
+        ? 'Green Canopy · Twin Flags · Rear Garden'
+        : isEeob
+          ? 'Double Courtyards · Verdigris Copper Roofs · Executive Federal Offices'
+          : isTownHall
+            ? 'Ready (Civic Airpad)'
+            : 'Solar Assisted';
       if (energyStr !== this.lastInspectEnergy) {
         this.lastInspectEnergy = energyStr;
         if (this.inspectEnergyEl) this.inspectEnergyEl.textContent = energyStr;

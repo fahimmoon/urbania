@@ -5,8 +5,10 @@ import type { EventBus } from '../core/EventBus';
 import { ScratchMath } from '../core/ScratchMath';
 import type { LifecycleModule, RoadDrawMode, RoadType, ToolMode, Vec2 } from '../core/types';
 import type { SolidColliderRegistry } from '../game/collision/SolidColliderRegistry';
+import type { PanKeyState } from '../game/input/KeyboardManager';
 import type { RoadCheckpointManager } from '../game/props/RoadCheckpointManager';
 import type { SecurityWallManager } from '../game/props/SecurityWallProp';
+import type { VehiclePropManager } from '../game/props/VehiclePropManager';
 import type { WatchtowerManager } from '../game/props/WatchtowerManager';
 import { BuildGridOverlay } from '../game/ui/BuildGridOverlay';
 import type { RoadChunkRenderer } from '../roads/RoadChunkRenderer';
@@ -35,6 +37,8 @@ export interface CameraInputOptions {
   isWatchtowerSelected?: () => boolean;
   securityWallManager?: SecurityWallManager;
   isWallSelected?: () => boolean;
+  vehiclePropManager?: VehiclePropManager;
+  getSelectedVehiclePropType?: () => import('../core/types').VehiclePropType | null;
   selectedRoadType?: () => RoadType;
 }
 
@@ -67,6 +71,8 @@ export class CameraInputController implements LifecycleModule {
   private readonly isWatchtowerSelected: () => boolean;
   private readonly securityWallManager: SecurityWallManager | null;
   private readonly isWallSelected: () => boolean;
+  private readonly vehiclePropManager: VehiclePropManager | null;
+  private readonly getSelectedVehiclePropType: () => import('../core/types').VehiclePropType | null;
   private readonly getSelectedRoadType: () => RoadType;
 
   private toolMode: ToolMode = 'hand';
@@ -103,10 +109,10 @@ export class CameraInputController implements LifecycleModule {
   private readonly onPointerMoveBound = (e: PointerEvent) => this.handlePointerMove(e);
   private readonly onPointerUpBound = (e: PointerEvent) => this.handlePointerUp(e);
   private readonly onContextMenuBound = (e: MouseEvent) => this.handleContextMenu(e);
-  private readonly onKeyDownBound = (e: KeyboardEvent) => this.handleKeyDown(e);
-  private readonly onKeyUpBound = (e: KeyboardEvent) => this.handleKeyUp(e);
   private keyQDown = false;
   private keyEDown = false;
+  private panState: PanKeyState | null = null;
+  private centeringCamera = false;
 
   private unsubToolChanged: (() => void) | null = null;
   private unsubDrawOpts: (() => void) | null = null;
@@ -125,6 +131,8 @@ export class CameraInputController implements LifecycleModule {
     this.isWatchtowerSelected = options.isWatchtowerSelected ?? (() => false);
     this.securityWallManager = options.securityWallManager ?? null;
     this.isWallSelected = options.isWallSelected ?? (() => false);
+    this.vehiclePropManager = options.vehiclePropManager ?? null;
+    this.getSelectedVehiclePropType = options.getSelectedVehiclePropType ?? (() => null);
     this.getSelectedRoadType = options.selectedRoadType ?? (() => 'road_2lane');
 
     this.controls = new OrbitControls(this.camera, this.domElement);
@@ -219,8 +227,6 @@ export class CameraInputController implements LifecycleModule {
     this.domElement.addEventListener('pointermove', this.onPointerMoveBound);
     this.domElement.addEventListener('pointerup', this.onPointerUpBound);
     this.domElement.addEventListener('contextmenu', this.onContextMenuBound);
-    window.addEventListener('keydown', this.onKeyDownBound);
-    window.addEventListener('keyup', this.onKeyUpBound);
 
     this.unsubToolChanged = this.eventBus.on('tool:changed', ({ toolMode }) => {
       this.toolMode = toolMode;
@@ -234,8 +240,98 @@ export class CameraInputController implements LifecycleModule {
     });
   }
 
+  setPanState(pan: PanKeyState | null): void {
+    this.panState = pan;
+  }
+
+  setOrbitKey(dir: -1 | 1, down: boolean): void {
+    if (dir === 1) this.keyQDown = down;
+    else this.keyEDown = down;
+  }
+
+  isBuildMode(): boolean {
+    return this.toolMode === 'build';
+  }
+
+  centerCameraOnOrigin(): void {
+    this.centeringCamera = true;
+  }
+
+  rotateActivePreview(deltaRad: number): void {
+    if (this.toolMode !== 'build') return;
+    if (this.isCheckpointSelected() && this.checkpointManager) {
+      this.checkpointManager.toggleFlip();
+    } else if (this.isWatchtowerSelected() && this.watchtowerManager) {
+      this.watchtowerManager.rotatePreview(deltaRad);
+    } else if (this.getSelectedVehiclePropType() && this.vehiclePropManager) {
+      this.vehiclePropManager.rotatePreview(deltaRad);
+    } else {
+      this.buildingPlacement.rotatePreview(deltaRad);
+    }
+  }
+
+  flipActivePreview(): void {
+    if (this.toolMode === 'road' && this.getSelectedRoadType() === 'road_one_way_01') {
+      this.oneWayPreviewFlip = !this.oneWayPreviewFlip;
+    } else if (this.toolMode === 'build') {
+      if (this.isCheckpointSelected() && this.checkpointManager) {
+        this.checkpointManager.toggleFlip();
+      } else if (this.getSelectedVehiclePropType() && this.vehiclePropManager) {
+        this.vehiclePropManager.flipPreview180();
+      } else {
+        this.rotateActivePreview(Math.PI);
+      }
+    }
+  }
+
+  cancelOrHand(): void {
+    if (this.draftStart !== null || this.securityWallManager?.hasDraftStart()) {
+      this.clearDraft();
+    } else {
+      this.setToolMode('hand');
+    }
+  }
+
   update(dt: number): void {
     const clampedDt = Math.min(dt, 0.05);
+    if (this.centeringCamera) {
+      const alpha = 1 - Math.exp(-8 * clampedDt);
+      this.controls.target.x += (0 - this.controls.target.x) * alpha;
+      this.controls.target.y += (0 - this.controls.target.y) * alpha;
+      this.controls.target.z += (0 - this.controls.target.z) * alpha;
+      this.camera.position.x += (68 - this.camera.position.x) * alpha;
+      this.camera.position.y += (58 - this.camera.position.y) * alpha;
+      this.camera.position.z += (68 - this.camera.position.z) * alpha;
+      if (
+        Math.hypot(this.controls.target.x, this.controls.target.z) < 0.15 &&
+        Math.hypot(this.camera.position.x - 68, this.camera.position.z - 68) < 0.25
+      ) {
+        this.centeringCamera = false;
+      }
+    }
+
+    if (this.panState) {
+      const fwd = (this.panState.forward ? 1 : 0) - (this.panState.backward ? 1 : 0);
+      const strafe = (this.panState.right ? 1 : 0) - (this.panState.left ? 1 : 0);
+      if (fwd !== 0 || strafe !== 0) {
+        this.centeringCamera = false;
+        const speed = (this.panState.sprint ? 75 : 42) * clampedDt;
+        const fx = this.controls.target.x - this.camera.position.x;
+        const fz = this.controls.target.z - this.camera.position.z;
+        const fLen = Math.hypot(fx, fz) || 1;
+        const ux = fx / fLen;
+        const uz = fz / fLen;
+        const rx = -uz;
+        const rz = ux;
+        const moveX = (ux * fwd + rx * strafe) * speed;
+        const moveZ = (uz * fwd + rz * strafe) * speed;
+        this.controls.target.x += moveX;
+        this.controls.target.z += moveZ;
+        this.camera.position.x += moveX;
+        this.camera.position.z += moveZ;
+      }
+    }
+
     if (this.toolMode !== 'build' && (this.keyQDown || this.keyEDown)) {
       const dir = (this.keyQDown ? 1 : 0) - (this.keyEDown ? 1 : 0);
       if (dir !== 0) {
@@ -266,8 +362,6 @@ export class CameraInputController implements LifecycleModule {
     this.domElement.removeEventListener('pointermove', this.onPointerMoveBound);
     this.domElement.removeEventListener('pointerup', this.onPointerUpBound);
     this.domElement.removeEventListener('contextmenu', this.onContextMenuBound);
-    window.removeEventListener('keydown', this.onKeyDownBound);
-    window.removeEventListener('keyup', this.onKeyUpBound);
 
     this.unsubToolChanged?.();
     this.unsubDrawOpts?.();
@@ -329,6 +423,7 @@ export class CameraInputController implements LifecycleModule {
     this.buildingPlacement.hidePreview();
     this.checkpointManager?.hidePreview();
     this.watchtowerManager?.hidePreview();
+    this.vehiclePropManager?.hidePreview();
     this.securityWallManager?.clearDraft();
   }
 
@@ -337,76 +432,6 @@ export class CameraInputController implements LifecycleModule {
       event.preventDefault();
       this.setToolMode('hand');
     }
-  }
-
-  private handleKeyDown(event: KeyboardEvent): void {
-    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
-      return;
-    }
-    const key = event.key.toLowerCase();
-    if (key === 'q') {
-      if (this.toolMode === 'build') {
-        if (this.isWatchtowerSelected() && this.watchtowerManager) {
-          this.watchtowerManager.rotatePreview(-Math.PI / 2);
-        } else if (!this.isCheckpointSelected()) {
-          this.buildingPlacement.rotatePreview(-Math.PI / 2);
-        }
-      } else {
-        this.keyQDown = true;
-      }
-      return;
-    }
-    if (key === 'e') {
-      if (this.toolMode === 'build') {
-        if (this.isWatchtowerSelected() && this.watchtowerManager) {
-          this.watchtowerManager.rotatePreview(Math.PI / 2);
-        } else if (!this.isCheckpointSelected()) {
-          this.buildingPlacement.rotatePreview(Math.PI / 2);
-        }
-      } else {
-        this.keyEDown = true;
-      }
-      return;
-    }
-    if (key === 'f') {
-      if (this.toolMode === 'road' && this.getSelectedRoadType() === 'road_one_way_01') {
-        this.oneWayPreviewFlip = !this.oneWayPreviewFlip;
-      }
-      return;
-    }
-    if (key === 'r') {
-      if (this.toolMode === 'build') {
-        if (this.isCheckpointSelected() && this.checkpointManager) {
-          this.checkpointManager.toggleFlip();
-        } else if (this.isWatchtowerSelected() && this.watchtowerManager) {
-          this.watchtowerManager.rotatePreview(
-            event.shiftKey ? (15 * Math.PI) / 180 : Math.PI / 2,
-          );
-        } else {
-          this.buildingPlacement.rotatePreview(
-            event.shiftKey ? (15 * Math.PI) / 180 : Math.PI / 2,
-          );
-        }
-        return;
-      }
-      this.setToolMode('road');
-    } else if (key === 'n') {
-      this.setToolMode('inspect');
-    } else if (key === 'b') {
-      this.setToolMode('bulldoze');
-    } else if (event.key === 'Escape') {
-      if (this.draftStart !== null || this.securityWallManager?.hasDraftStart()) {
-        this.clearDraft();
-      } else {
-        this.setToolMode('hand');
-      }
-    }
-  }
-
-  private handleKeyUp(event: KeyboardEvent): void {
-    const key = event.key.toLowerCase();
-    if (key === 'q') this.keyQDown = false;
-    if (key === 'e') this.keyEDown = false;
   }
 
   private setToolMode(mode: ToolMode): void {
@@ -447,6 +472,7 @@ export class CameraInputController implements LifecycleModule {
       this.buildingPlacement.hidePreview();
       this.checkpointManager?.hidePreview();
       this.watchtowerManager?.hidePreview();
+      this.vehiclePropManager?.hidePreview();
       return;
     }
 
@@ -460,20 +486,30 @@ export class CameraInputController implements LifecycleModule {
       const snappedBuildPos: Vec2 = this.angleSnap
         ? { x: Math.round(rawPos.x / 2) * 2, z: Math.round(rawPos.z / 2) * 2 }
         : rawPos;
+      const vehPropType = this.getSelectedVehiclePropType();
       if (this.isCheckpointSelected() && this.checkpointManager) {
         this.guideLinesMesh.visible = false;
         this.buildingPlacement.hidePreview();
         this.watchtowerManager?.hidePreview();
+        this.vehiclePropManager?.hidePreview();
         this.checkpointManager.updatePreview(rawPos);
       } else if (this.isWatchtowerSelected() && this.watchtowerManager) {
         this.guideLinesMesh.visible = false;
         this.buildingPlacement.hidePreview();
         this.checkpointManager?.hidePreview();
+        this.vehiclePropManager?.hidePreview();
         this.watchtowerManager.updatePreview(snappedBuildPos);
+      } else if (vehPropType && this.vehiclePropManager) {
+        this.guideLinesMesh.visible = false;
+        this.buildingPlacement.hidePreview();
+        this.checkpointManager?.hidePreview();
+        this.watchtowerManager?.hidePreview();
+        this.vehiclePropManager.updatePreview(snappedBuildPos, vehPropType);
       } else if (this.isWallSelected() && this.securityWallManager) {
         this.buildingPlacement.hidePreview();
         this.checkpointManager?.hidePreview();
         this.watchtowerManager?.hidePreview();
+        this.vehiclePropManager?.hidePreview();
         const wallSnap = shiftKey || this.angleSnap;
         this.securityWallManager.updatePreview(
           snappedBuildPos,
@@ -491,6 +527,7 @@ export class CameraInputController implements LifecycleModule {
         this.guideLinesMesh.visible = false;
         this.checkpointManager?.hidePreview();
         this.watchtowerManager?.hidePreview();
+        this.vehiclePropManager?.hidePreview();
         this.buildingPlacement.updatePreview(snappedBuildPos);
       }
       return;
@@ -584,6 +621,14 @@ export class CameraInputController implements LifecycleModule {
     const rawPos: Vec2 = { x: ScratchMath.v3b.x, z: ScratchMath.v3b.z };
 
     if (this.toolMode === 'inspect') {
+      const hitVeh = this.vehiclePropManager?.findAtPoint(rawPos) ?? null;
+      if (hitVeh) {
+        this.eventBus.emit('entity:inspected', {
+          entityId: hitVeh.id,
+          worldPos: { x: rawPos.x, y: 0, z: rawPos.z },
+        });
+        return;
+      }
       const hitWall = this.securityWallManager?.findAtPoint(rawPos) ?? null;
       if (hitWall) {
         this.eventBus.emit('entity:inspected', {
@@ -631,6 +676,8 @@ export class CameraInputController implements LifecycleModule {
         this.watchtowerManager.tryPlaceAtPreview();
       } else if (this.isWallSelected() && this.securityWallManager) {
         this.securityWallManager.handleClick(rawPos, event.shiftKey || this.angleSnap);
+      } else if (this.getSelectedVehiclePropType() && this.vehiclePropManager) {
+        this.vehiclePropManager.tryPlaceAtPreview();
       } else {
         this.buildingPlacement.tryPlaceAtPreview();
       }
@@ -638,6 +685,11 @@ export class CameraInputController implements LifecycleModule {
     }
 
     if (this.toolMode === 'bulldoze') {
+      const hitVeh = this.vehiclePropManager?.findAtPoint(rawPos) ?? null;
+      if (hitVeh) {
+        this.vehiclePropManager?.removeVehicle(hitVeh.id);
+        return;
+      }
       const hitWall = this.securityWallManager?.findAtPoint(rawPos) ?? null;
       if (hitWall) {
         this.securityWallManager?.removeWall(hitWall.id);
