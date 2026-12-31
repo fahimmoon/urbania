@@ -1,5 +1,6 @@
 import type { BuildingPlacementSystem } from '../buildings/BuildingPlacementSystem';
 import type { WhiteHouseSecurityController } from '../buildings/models/whitehouse/SecurityCheckpoints';
+import type { AirportTerminalController } from '../game/buildings/AirportTerminalBuilding';
 import type { EventBus } from '../core/EventBus';
 import type {
   CityState,
@@ -16,6 +17,10 @@ import {
   VEHICLE_PROP_SPECS,
   type VehiclePropManager,
 } from '../game/props/VehiclePropManager';
+import type {
+  AircraftCameraController,
+  AircraftCameraPreset,
+} from '../game/vehicles/AircraftCameraController';
 import type { WatchtowerManager } from '../game/props/WatchtowerManager';
 import type { RoadChunkRenderer } from '../roads/RoadChunkRenderer';
 import type { RoadGraph } from '../roads/RoadGraph';
@@ -34,6 +39,7 @@ export class CityHudController implements LifecycleModule {
   private readonly watchtowerManager: WatchtowerManager | null;
   private readonly securityWallManager: SecurityWallManager | null;
   private readonly vehiclePropManager: VehiclePropManager | null;
+  private readonly aircraftCamera: AircraftCameraController | null;
   private readonly roadGraph: RoadGraph | null;
   private readonly roadChunks: RoadChunkRenderer | null;
 
@@ -92,6 +98,7 @@ export class CityHudController implements LifecycleModule {
   private readonly btnServiceTownHall = document.getElementById('service-asset-townhall');
   private readonly btnServiceEeob = document.getElementById('service-asset-eeob');
   private readonly btnServiceBlair = document.getElementById('service-asset-blair');
+  private readonly btnServiceAirport = document.getElementById('service-asset-airport');
   private readonly btnServiceCheckpoint = document.getElementById('service-asset-checkpoint');
   private readonly btnServiceWatchtower = document.getElementById('service-asset-watchtower');
   private readonly btnServiceWall = document.getElementById('service-asset-wall');
@@ -99,6 +106,11 @@ export class CityHudController implements LifecycleModule {
   private readonly btnVehicleBeast = document.getElementById('vehicle-asset-beast');
   private readonly btnVehicleSuburban = document.getElementById('vehicle-asset-suburban');
   private readonly btnVehicleMarineOne = document.getElementById('vehicle-asset-marine-one');
+  private readonly btnVehicleAtr72 = document.getElementById('vehicle-asset-atr72');
+  private readonly btnVehicleA320 = document.getElementById('vehicle-asset-a320');
+  private readonly btnVehicleC130 = document.getElementById('vehicle-asset-c130');
+  private readonly btnVehiclePrivateJet = document.getElementById('vehicle-asset-private-jet');
+  private readonly btnVehicleCharter = document.getElementById('vehicle-asset-charter');
   private readonly btnStraight = document.getElementById('road-straight');
   private readonly btnCurve = document.getElementById('road-curve');
   private readonly btnSnap = document.getElementById('road-snap');
@@ -128,6 +140,9 @@ export class CityHudController implements LifecycleModule {
   private readonly inspectBarriersBtn = document.getElementById('inspect-barriers-btn');
   private readonly inspectScanBtn = document.getElementById('inspect-scan-btn');
   private readonly inspectLockdownBtn = document.getElementById('inspect-lockdown-btn');
+  private readonly inspectAirportRowEl = document.getElementById('inspect-airport-row');
+  private readonly airportLightingBtn = document.getElementById('airport-lighting-btn');
+  private readonly airportBridgesBtn = document.getElementById('airport-bridges-btn');
   private readonly inspectCheckpointRowEl = document.getElementById('inspect-checkpoint-row');
   private readonly chkOpenBtn = document.getElementById('chk-mode-open');
   private readonly chkScreeningBtn = document.getElementById('chk-mode-screening');
@@ -144,6 +159,19 @@ export class CityHudController implements LifecycleModule {
   private readonly vehRotate15Btn = document.getElementById('veh-rotate-15-btn');
   private readonly vehFlip180Btn = document.getElementById('veh-flip-180-btn');
   private readonly vehStrobesBtn = document.getElementById('veh-strobes-btn');
+  private readonly airEnginesBtn = document.getElementById('air-engines-btn');
+  private readonly airLightsBtn = document.getElementById('air-lights-btn');
+  private readonly airBoardingBtn = document.getElementById('air-boarding-btn');
+  private readonly airInteriorBtn = document.getElementById('air-interior-btn');
+  private readonly airCockpitBtn = document.getElementById('air-cockpit-btn');
+  private readonly aircraftCamBarEl = document.getElementById('aircraft-cam-bar');
+  private readonly aircraftCamHintEl = document.getElementById('aircraft-cam-hint');
+  private readonly aircraftCamBtns = Array.from(
+    document.querySelectorAll<HTMLButtonElement>('#aircraft-cam-bar .aircam-btn'),
+  );
+  private lastAirCamVisible: boolean | null = null;
+  private lastAirCamPreset: AircraftCameraPreset | null = null;
+  private lastAirCamHintVisible: boolean | null = null;
   private readonly inspectRotateBtn = document.getElementById('inspect-rotate-btn');
   private readonly placementPillEl = document.getElementById('placement-action-pill');
   private readonly btnPlaceRotate = document.getElementById('btn-place-rotate');
@@ -174,6 +202,7 @@ export class CityHudController implements LifecycleModule {
     roadGraph?: RoadGraph,
     roadChunks?: RoadChunkRenderer,
     vehiclePropManager?: VehiclePropManager,
+    aircraftCamera?: AircraftCameraController,
   ) {
     this.state = state;
     this.eventBus = eventBus;
@@ -184,6 +213,7 @@ export class CityHudController implements LifecycleModule {
     this.roadGraph = roadGraph ?? null;
     this.roadChunks = roadChunks ?? null;
     this.vehiclePropManager = vehiclePropManager ?? null;
+    this.aircraftCamera = aircraftCamera ?? null;
   }
 
   init(): void {
@@ -212,6 +242,10 @@ export class CityHudController implements LifecycleModule {
     this.dockBtns.shops?.addEventListener('click', () => this.activateDockTab('shops'));
     this.dockBtns.services?.addEventListener('click', () => this.activateDockTab('services'));
     this.dockBtns.vehicles?.addEventListener('click', () => this.activateDockTab('vehicles'));
+
+    this.setupHorizontalDrawerScroll(this.roadsDrawerEl);
+    this.setupHorizontalDrawerScroll(this.servicesDrawerEl);
+    this.setupHorizontalDrawerScroll(this.vehiclesDrawerEl);
 
     this.btnStraight?.addEventListener('click', () => this.setDrawMode('straight'));
     this.btnCurve?.addEventListener('click', () => this.setDrawMode('curve'));
@@ -248,6 +282,11 @@ export class CityHudController implements LifecycleModule {
       this.selectTool('build');
       this.syncDomIfChanged();
     });
+    this.btnServiceAirport?.addEventListener('click', () => {
+      this.state.selectedBuildingCatalogId = 'civic_airport_terminal_01';
+      this.selectTool('build');
+      this.syncDomIfChanged();
+    });
     this.btnServiceCheckpoint?.addEventListener('click', () => {
       this.state.selectedBuildingCatalogId = 'prop_road_checkpoint_01';
       this.selectTool('build');
@@ -275,6 +314,31 @@ export class CityHudController implements LifecycleModule {
     });
     this.btnVehicleMarineOne?.addEventListener('click', () => {
       this.state.selectedBuildingCatalogId = 'prop_vehicle_marine_one_01';
+      this.selectTool('build');
+      this.syncDomIfChanged();
+    });
+    this.btnVehicleAtr72?.addEventListener('click', () => {
+      this.state.selectedBuildingCatalogId = 'prop_aircraft_atr72_01';
+      this.selectTool('build');
+      this.syncDomIfChanged();
+    });
+    this.btnVehicleA320?.addEventListener('click', () => {
+      this.state.selectedBuildingCatalogId = 'prop_aircraft_a320_01';
+      this.selectTool('build');
+      this.syncDomIfChanged();
+    });
+    this.btnVehicleC130?.addEventListener('click', () => {
+      this.state.selectedBuildingCatalogId = 'prop_aircraft_c130_01';
+      this.selectTool('build');
+      this.syncDomIfChanged();
+    });
+    this.btnVehiclePrivateJet?.addEventListener('click', () => {
+      this.state.selectedBuildingCatalogId = 'prop_aircraft_private_jet_01';
+      this.selectTool('build');
+      this.syncDomIfChanged();
+    });
+    this.btnVehicleCharter?.addEventListener('click', () => {
+      this.state.selectedBuildingCatalogId = 'prop_aircraft_charter_01';
       this.selectTool('build');
       this.syncDomIfChanged();
     });
@@ -387,6 +451,45 @@ export class CityHudController implements LifecycleModule {
         this.syncDomIfChanged();
       }
     });
+    this.airEnginesBtn?.addEventListener('click', () => {
+      if (this.inspectedBuildingId?.startsWith('vehprop_')) {
+        this.vehiclePropManager?.toggleEngines(this.inspectedBuildingId);
+        this.syncDomIfChanged();
+      }
+    });
+    this.airLightsBtn?.addEventListener('click', () => {
+      if (this.inspectedBuildingId?.startsWith('vehprop_')) {
+        this.vehiclePropManager?.toggleNavLights(this.inspectedBuildingId);
+        this.syncDomIfChanged();
+      }
+    });
+    this.airBoardingBtn?.addEventListener('click', () => {
+      if (this.inspectedBuildingId?.startsWith('vehprop_')) {
+        this.vehiclePropManager?.toggleBoarding(this.inspectedBuildingId);
+        this.syncDomIfChanged();
+      }
+    });
+    this.airInteriorBtn?.addEventListener('click', () => {
+      if (this.inspectedBuildingId?.startsWith('vehprop_')) {
+        this.vehiclePropManager?.toggleInteriorView(this.inspectedBuildingId);
+        this.syncDomIfChanged();
+      }
+    });
+    this.airCockpitBtn?.addEventListener('click', () => {
+      if (this.inspectedBuildingId?.startsWith('vehprop_')) {
+        this.aircraftCamera?.selectPreset(2, this.inspectedBuildingId);
+        this.syncDomIfChanged();
+      }
+    });
+    for (const btn of this.aircraftCamBtns) {
+      btn.addEventListener('click', () => {
+        const preset = Number(btn.dataset['aircam']) as AircraftCameraPreset;
+        if (preset >= 1 && preset <= 5) {
+          this.aircraftCamera?.selectPreset(preset, this.getInspectedOrFallbackATR72Id());
+          this.syncDomIfChanged();
+        }
+      });
+    }
     this.btnPlaceRotate?.addEventListener('click', () => {
       if (this.state.selectedBuildingCatalogId === 'prop_road_checkpoint_01') {
         this.checkpointManager?.toggleFlip();
@@ -463,6 +566,27 @@ export class CityHudController implements LifecycleModule {
       }
     });
 
+    this.airportLightingBtn?.addEventListener('click', () => {
+      const b = this.inspectedBuildingId
+        ? this.buildingPlacement.buildings.find((item) => item.id === this.inspectedBuildingId)
+        : undefined;
+      const ctrl = b?.rootGroup.userData['terminalController'] as AirportTerminalController | undefined;
+      if (ctrl) {
+        const next = ctrl.getLightingMode() === 'day' ? 'evening' : 'day';
+        ctrl.setLightingMode(next);
+        this.syncDomIfChanged();
+      }
+    });
+    this.airportBridgesBtn?.addEventListener('click', () => {
+      const b = this.inspectedBuildingId
+        ? this.buildingPlacement.buildings.find((item) => item.id === this.inspectedBuildingId)
+        : undefined;
+      const ctrl = b?.rootGroup.userData['terminalController'] as AirportTerminalController | undefined;
+      if (ctrl) {
+        ctrl.setJetBridgesExtended(!ctrl.isJetBridgesExtended());
+        this.syncDomIfChanged();
+      }
+    });
     this.btnShortcutsHelp?.addEventListener('click', () => this.toggleShortcutsHelp());
     this.shortcutsCloseBtn?.addEventListener('click', () => this.closeShortcutsHelp());
     this.shortcutsBackdropEl?.addEventListener('click', (e) => {
@@ -480,6 +604,7 @@ export class CityHudController implements LifecycleModule {
           this.state.selectedBuildingCatalogId === 'civic_town_hall_01' ||
           this.state.selectedBuildingCatalogId === 'civic_eeob_01' ||
           this.state.selectedBuildingCatalogId === 'civic_blair_house_01' ||
+          this.state.selectedBuildingCatalogId === 'civic_airport_terminal_01' ||
           this.state.selectedBuildingCatalogId === 'prop_road_checkpoint_01' ||
           this.state.selectedBuildingCatalogId === 'prop_security_watchtower_01' ||
           this.state.selectedBuildingCatalogId === 'prop_security_wall_01'
@@ -574,6 +699,23 @@ export class CityHudController implements LifecycleModule {
     this.btnShortcutsHelp?.classList.remove('active');
   }
 
+  isATR72Inspected(): boolean {
+    if (!this.inspectedBuildingId?.startsWith('vehprop_')) return false;
+    const v = this.vehiclePropManager?.vehicles.find((item) => item.id === this.inspectedBuildingId);
+    return v?.type === 'prop_aircraft_atr72_01';
+  }
+
+  getInspectedOrFallbackATR72Id(): string | null {
+    if (this.isATR72Inspected() && this.inspectedBuildingId) {
+      return this.inspectedBuildingId;
+    }
+    return this.vehiclePropManager?.getLatestATR72()?.id ?? null;
+  }
+
+  syncDomNow(): void {
+    this.syncDomIfChanged();
+  }
+
   rotateInspectedIfAny(fine15Deg: boolean): boolean {
     if (!this.inspectedBuildingId) return false;
     const rad = fine15Deg ? (15 * Math.PI) / 180 : Math.PI / 2;
@@ -641,6 +783,7 @@ export class CityHudController implements LifecycleModule {
         this.state.selectedBuildingCatalogId !== 'civic_town_hall_01' &&
         this.state.selectedBuildingCatalogId !== 'civic_eeob_01' &&
         this.state.selectedBuildingCatalogId !== 'civic_blair_house_01' &&
+        this.state.selectedBuildingCatalogId !== 'civic_airport_terminal_01' &&
         this.state.selectedBuildingCatalogId !== 'prop_road_checkpoint_01' &&
         this.state.selectedBuildingCatalogId !== 'prop_security_watchtower_01' &&
         this.state.selectedBuildingCatalogId !== 'prop_security_wall_01'
@@ -732,6 +875,26 @@ export class CityHudController implements LifecycleModule {
         'active',
         this.state.selectedBuildingCatalogId === 'prop_vehicle_marine_one_01',
       );
+      this.btnVehicleAtr72?.classList.toggle(
+        'active',
+        this.state.selectedBuildingCatalogId === 'prop_aircraft_atr72_01',
+      );
+      this.btnVehicleA320?.classList.toggle(
+        'active',
+        this.state.selectedBuildingCatalogId === 'prop_aircraft_a320_01',
+      );
+      this.btnVehicleC130?.classList.toggle(
+        'active',
+        this.state.selectedBuildingCatalogId === 'prop_aircraft_c130_01',
+      );
+      this.btnVehiclePrivateJet?.classList.toggle(
+        'active',
+        this.state.selectedBuildingCatalogId === 'prop_aircraft_private_jet_01',
+      );
+      this.btnVehicleCharter?.classList.toggle(
+        'active',
+        this.state.selectedBuildingCatalogId === 'prop_aircraft_charter_01',
+      );
     }
     if (this.activeDockTab === 'services') {
       this.btnServiceTownHall?.classList.toggle(
@@ -745,6 +908,10 @@ export class CityHudController implements LifecycleModule {
       this.btnServiceBlair?.classList.toggle(
         'active',
         this.state.selectedBuildingCatalogId === 'civic_blair_house_01',
+      );
+      this.btnServiceAirport?.classList.toggle(
+        'active',
+        this.state.selectedBuildingCatalogId === 'civic_airport_terminal_01',
       );
       this.btnServiceCheckpoint?.classList.toggle(
         'active',
@@ -879,15 +1046,19 @@ export class CityHudController implements LifecycleModule {
     if (this.inspectVehicleRowEl) {
       this.inspectVehicleRowEl.style.display = inspectedVeh ? 'flex' : 'none';
     }
+    if (this.inspectAirportRowEl) {
+      this.inspectAirportRowEl.style.display =
+        inspected?.specId === 'civic_airport_terminal_01' ? 'flex' : 'none';
+    }
     if (inspectedVeh) {
       const spec = VEHICLE_PROP_SPECS[inspectedVeh.type];
       if (this.inspectTitleEl && this.lastInspectTitle !== spec.label) {
         this.lastInspectTitle = spec.label;
         this.inspectTitleEl.textContent = spec.label;
       }
-      if (this.inspectStatusEl && this.lastInspectStatus !== 'PRESIDENTIAL FLEET') {
-        this.lastInspectStatus = 'PRESIDENTIAL FLEET';
-        this.inspectStatusEl.textContent = 'PRESIDENTIAL FLEET';
+      if (this.inspectStatusEl && this.lastInspectStatus !== (spec.isFixedWingAircraft ? 'AIRCRAFT FLEET' : 'PRESIDENTIAL FLEET')) {
+        this.lastInspectStatus = spec.isFixedWingAircraft ? 'AIRCRAFT FLEET' : 'PRESIDENTIAL FLEET';
+        this.inspectStatusEl.textContent = this.lastInspectStatus;
       }
       if (this.inspectRow2LabelEl && this.lastInspectRow2Label !== 'Class') {
         this.lastInspectRow2Label = 'Class';
@@ -916,6 +1087,44 @@ export class CityHudController implements LifecycleModule {
           ? '🚨 Strobes: On'
           : '🚨 Strobes: Off';
         this.vehStrobesBtn.classList.toggle('active', inspectedVeh.strobesOn);
+      }
+      const isPlane = Boolean(spec.isFixedWingAircraft);
+      if (this.airEnginesBtn) {
+        this.airEnginesBtn.style.display = isPlane ? 'inline-flex' : 'none';
+        this.airEnginesBtn.textContent = inspectedVeh.enginesOn
+          ? 'Engines: Running'
+          : 'Engines: Idle';
+        this.airEnginesBtn.classList.toggle('active', inspectedVeh.enginesOn);
+      }
+      if (this.airLightsBtn) {
+        this.airLightsBtn.style.display = isPlane ? 'inline-flex' : 'none';
+        this.airLightsBtn.textContent = inspectedVeh.navLightsOn
+          ? 'Lights: Nav & Strobe'
+          : 'Lights: Off';
+        this.airLightsBtn.classList.toggle('active', inspectedVeh.navLightsOn);
+      }
+      if (this.airBoardingBtn) {
+        this.airBoardingBtn.style.display = isPlane ? 'inline-flex' : 'none';
+        this.airBoardingBtn.textContent = inspectedVeh.boardingOpen
+          ? 'Door: Open'
+          : 'Door: Closed';
+        this.airBoardingBtn.classList.toggle('active', inspectedVeh.boardingOpen);
+      }
+      if (this.airInteriorBtn) {
+        const isAtr = inspectedVeh.type === 'prop_aircraft_atr72_01';
+        this.airInteriorBtn.style.display = isAtr ? 'inline-flex' : 'none';
+        this.airInteriorBtn.textContent = inspectedVeh.interiorView
+          ? 'Cabin: Cutaway'
+          : 'Cabin: Exterior';
+        this.airInteriorBtn.classList.toggle('active', inspectedVeh.interiorView);
+      }
+      if (this.airCockpitBtn) {
+        const isAtr = inspectedVeh.type === 'prop_aircraft_atr72_01';
+        this.airCockpitBtn.style.display = isAtr ? 'inline-flex' : 'none';
+        const inCockpit = Boolean(
+          isAtr && this.aircraftCamera?.isInteriorMode(),
+        );
+        this.airCockpitBtn.classList.toggle('active', inCockpit);
       }
       if (this.inspectRotateBtn) this.inspectRotateBtn.style.display = 'none';
       if (this.inspectBulldozeBtn) this.inspectBulldozeBtn.textContent = 'Remove';
@@ -1068,13 +1277,16 @@ export class CityHudController implements LifecycleModule {
       const isTownHall = inspected.specId === 'civic_town_hall_01';
       const isEeob = inspected.specId === 'civic_eeob_01';
       const isBlair = inspected.specId === 'civic_blair_house_01';
-      const titleStr = isBlair
-        ? 'Blair House'
-        : isEeob
-          ? 'Eisenhower Executive Office Building'
-          : isTownHall
-            ? 'Urbania Town Hall'
-            : 'Modern Stepped Home';
+      const isAirport = inspected.specId === 'civic_airport_terminal_01';
+      const titleStr = isAirport
+        ? 'Airport Terminal'
+        : isBlair
+          ? 'Blair House'
+          : isEeob
+            ? 'Eisenhower Executive Office Building'
+            : isTownHall
+              ? 'Urbania Town Hall'
+              : 'Modern Stepped Home';
       if (titleStr !== this.lastInspectTitle) {
         this.lastInspectTitle = titleStr;
         if (this.inspectTitleEl) this.inspectTitleEl.textContent = titleStr;
@@ -1086,50 +1298,77 @@ export class CityHudController implements LifecycleModule {
       );
       const statusStr =
         inspected.stage === 'complete' && pct >= 100
-          ? isBlair
-            ? 'Presidential Guest House (1824)'
-            : isEeob
-              ? 'French Second Empire (1888)'
-              : isTownHall
-                ? 'Active Local Government'
-                : 'Occupied'
+          ? isAirport
+            ? 'Gates G1–G3 Operational'
+            : isBlair
+              ? 'Presidential Guest House (1824)'
+              : isEeob
+                ? 'French Second Empire (1888)'
+                : isTownHall
+                  ? 'Active Local Government'
+                  : 'Occupied'
           : `Under Construction (${pct}%)`;
       if (statusStr !== this.lastInspectStatus) {
         this.lastInspectStatus = statusStr;
         if (this.inspectStatusEl) this.inspectStatusEl.textContent = statusStr;
       }
 
-      const row2Label = isBlair || isEeob ? 'Style' : isTownHall ? 'City Population' : 'Residents';
+      const row2Label = isAirport
+        ? 'Footprint'
+        : isBlair || isEeob
+          ? 'Style'
+          : isTownHall
+            ? 'City Population'
+            : 'Residents';
       if (row2Label !== this.lastInspectRow2Label) {
         this.lastInspectRow2Label = row2Label;
         if (this.inspectRow2LabelEl) this.inspectRow2LabelEl.textContent = row2Label;
       }
 
-      const resStr = isBlair
-        ? 'Federal & Greek Revival Townhouses'
-        : isEeob
-          ? 'French Second Empire (1888)'
-          : isTownHall
-            ? totalPop.toLocaleString('en-US')
-            : `${inspected.residents} / ${inspected.maxResidents}`;
+      const resStr = isAirport
+        ? '96.0m × 58.0m'
+        : isBlair
+          ? 'Federal & Greek Revival Townhouses'
+          : isEeob
+            ? 'French Second Empire (1888)'
+            : isTownHall
+              ? totalPop.toLocaleString('en-US')
+              : `${inspected.residents} / ${inspected.maxResidents}`;
       if (resStr !== this.lastInspectResidents) {
         this.lastInspectResidents = resStr;
         if (this.inspectResidentsEl) this.inspectResidentsEl.textContent = resStr;
       }
 
-      const row3Label = isBlair || isEeob ? 'Features' : isTownHall ? 'Helipad Status' : 'Energy';
+      const row3Label = isAirport || isBlair || isEeob ? 'Features' : isTownHall ? 'Helipad Status' : 'Energy';
       if (row3Label !== this.lastInspectRow3Label) {
         this.lastInspectRow3Label = row3Label;
         if (this.inspectRow3LabelEl) this.inspectRow3LabelEl.textContent = row3Label;
       }
 
-      const energyStr = isBlair
-        ? 'Green Canopy · Twin Flags · Rear Garden'
-        : isEeob
-          ? 'Double Courtyards · Verdigris Copper Roofs · Executive Federal Offices'
-          : isTownHall
-            ? 'Ready (Civic Airpad)'
-            : 'Solar Assisted';
+      const energyStr = isAirport
+        ? 'VIP Terrace · Lift · Runway 09/27 · 3 Gates'
+        : isBlair
+          ? 'Green Canopy · Twin Flags · Rear Garden'
+          : isEeob
+            ? 'Double Courtyards · Verdigris Copper Roofs · Executive Federal Offices'
+            : isTownHall
+              ? 'Ready (Civic Airpad)'
+              : 'Solar Assisted';
+      if (isAirport) {
+        const termCtrl = inspected.rootGroup.userData['terminalController'] as AirportTerminalController | undefined;
+        if (termCtrl) {
+          const isEve = termCtrl.getLightingMode() === 'evening';
+          const ext = termCtrl.isJetBridgesExtended();
+          if (this.airportLightingBtn) {
+            this.airportLightingBtn.textContent = isEve ? 'Lighting: Evening Glow' : 'Lighting: Day';
+            this.airportLightingBtn.classList.toggle('active', isEve);
+          }
+          if (this.airportBridgesBtn) {
+            this.airportBridgesBtn.textContent = ext ? 'Jet Bridges: Boarding Ready' : 'Jet Bridges: Retracted';
+            this.airportBridgesBtn.classList.toggle('active', ext);
+          }
+        }
+      }
       if (energyStr !== this.lastInspectEnergy) {
         this.lastInspectEnergy = energyStr;
         if (this.inspectEnergyEl) this.inspectEnergyEl.textContent = energyStr;
@@ -1169,5 +1408,100 @@ export class CityHudController implements LifecycleModule {
         this.clockEl.textContent = clockStr;
       }
     }
+
+    // Diff-only sync for Aircraft Multi-Camera Bar
+    const hasAtr = Boolean(this.vehiclePropManager?.getLatestATR72());
+    const camSession = Boolean(this.aircraftCamera?.isSessionActive());
+    const showAirCam =
+      hasAtr &&
+      (camSession || this.state.toolMode === 'hand' || this.state.toolMode === 'inspect');
+    if (showAirCam !== this.lastAirCamVisible) {
+      this.lastAirCamVisible = showAirCam;
+      if (this.aircraftCamBarEl) {
+        this.aircraftCamBarEl.style.display = showAirCam ? 'flex' : 'none';
+      }
+    }
+    const activePreset: AircraftCameraPreset = this.aircraftCamera?.getActivePreset() ?? 1;
+    if (activePreset !== this.lastAirCamPreset) {
+      this.lastAirCamPreset = activePreset;
+      for (const btn of this.aircraftCamBtns) {
+        const p = Number(btn.dataset['aircam']);
+        btn.classList.toggle('active', p === activePreset);
+      }
+    }
+    const showHint = showAirCam && Boolean(this.aircraftCamera?.isInteriorMode());
+    if (showHint !== this.lastAirCamHintVisible) {
+      this.lastAirCamHintVisible = showHint;
+      if (this.aircraftCamHintEl) {
+        this.aircraftCamHintEl.style.display = showHint ? 'block' : 'none';
+      }
+    }
+  }
+
+  private setupHorizontalDrawerScroll(el: HTMLElement | null): void {
+    if (!el) return;
+
+    // Convert vertical mouse wheel to horizontal tray scroll and stop zoom leak to 3D canvas.
+    el.addEventListener(
+      'wheel',
+      (e: WheelEvent) => {
+        e.stopPropagation();
+        if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+          e.preventDefault();
+          el.scrollLeft += e.deltaY;
+        }
+      },
+      { passive: false },
+    );
+
+    let isDown = false;
+    let startX = 0;
+    let startScrollLeft = 0;
+    let didDrag = false;
+    let suppressClick = false;
+
+    el.addEventListener('pointerdown', (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      isDown = true;
+      didDrag = false;
+      startX = e.clientX;
+      startScrollLeft = el.scrollLeft;
+    });
+
+    window.addEventListener('pointermove', (e: PointerEvent) => {
+      if (!isDown) return;
+      const dx = e.clientX - startX;
+      if (!didDrag && Math.abs(dx) > 6) {
+        didDrag = true;
+      }
+      if (didDrag) {
+        el.scrollLeft = startScrollLeft - dx;
+      }
+    });
+
+    const endDrag = () => {
+      if (!isDown) return;
+      isDown = false;
+      if (didDrag) {
+        suppressClick = true;
+        window.setTimeout(() => {
+          suppressClick = false;
+        }, 0);
+      }
+    };
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+
+    el.addEventListener(
+      'click',
+      (e: MouseEvent) => {
+        if (suppressClick) {
+          e.preventDefault();
+          e.stopPropagation();
+          suppressClick = false;
+        }
+      },
+      true,
+    );
   }
 }

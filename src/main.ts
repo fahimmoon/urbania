@@ -11,6 +11,8 @@ import { SecurityWallManager } from './game/props/SecurityWallProp';
 import { isVehiclePropId, VehiclePropManager } from './game/props/VehiclePropManager';
 import { WatchtowerManager } from './game/props/WatchtowerManager';
 import { DrivewayConnector } from './game/roads/DrivewayConnector';
+import { AircraftCameraController } from './game/vehicles/AircraftCameraController';
+import { EnvironmentBackdrop } from './game/world/EnvironmentBackdrop';
 import { RoadChunkRenderer } from './roads/RoadChunkRenderer';
 import { RoadGraph } from './roads/RoadGraph';
 import { CitySimulation } from './simulation/CitySimulation';
@@ -160,11 +162,58 @@ function bootstrap(): void {
   });
   cameraInput.init();
 
+  // Smart startup camera focus: frame existing city if saved, else flattering Day 1 3/4 angle
+  const nodeList = Object.values(simulation.state.nodes);
+  if (buildingPlacement.buildings.length > 0 || nodeList.length > 0) {
+    let sumX = 0;
+    let sumZ = 0;
+    let count = 0;
+    for (const b of buildingPlacement.buildings) {
+      sumX += b.position.x;
+      sumZ += b.position.z;
+      count++;
+    }
+    for (const n of nodeList) {
+      sumX += n.position.x;
+      sumZ += n.position.z;
+      count++;
+    }
+    if (count > 0) {
+      const cx = sumX / count;
+      const cz = sumZ / count;
+      cameraInput.controls.target.set(cx, 0, cz);
+      sceneManager.camera.position.set(cx + 64, 52, cz + 64);
+      cameraInput.controls.update();
+    }
+  }
+
+  const backdrop = new EnvironmentBackdrop(sceneManager.scene);
+  backdrop.init(
+    buildingPlacement.buildings.map((b) => ({
+      minX: b.position.x - 45,
+      maxX: b.position.x + 45,
+      minZ: b.position.z - 45,
+      maxZ: b.position.z + 45,
+    })),
+  );
+
   const traffic = new VehicleTrafficSystem(simulation.state);
   traffic.init();
 
   const pedestrians = new PedestrianRenderer(sceneManager.scene, simulation.state);
   pedestrians.init();
+
+  let hudRef: CityHudController | null = null;
+  const aircraftCamera = new AircraftCameraController({
+    camera: sceneManager.camera,
+    controls: cameraInput.controls,
+    domElement: sceneManager.renderer.domElement,
+    eventBus,
+    vehiclePropManager,
+    onStateChange: () => hudRef?.syncDomNow(),
+  });
+  aircraftCamera.init();
+  cameraInput.setExternalCameraActiveCheck(() => aircraftCamera.isCameraOwned());
 
   const hud = new CityHudController(
     simulation.state,
@@ -176,7 +225,9 @@ function bootstrap(): void {
     roadGraph,
     roadChunks,
     vehiclePropManager,
+    aircraftCamera,
   );
+  hudRef = hud;
   hud.init();
 
   const keyboard = new KeyboardManager({
@@ -185,9 +236,17 @@ function bootstrap(): void {
     onEscape: () => {
       if (hud.isShortcutsHelpOpen()) {
         hud.closeShortcutsHelp();
+      } else if (aircraftCamera.isSessionActive()) {
+        aircraftCamera.exitSession();
       } else {
         cameraInput.cancelOrHand();
       }
+    },
+    isAircraftCameraKeysActive: () =>
+      aircraftCamera.isSessionActive() || hud.isATR72Inspected(),
+    onAircraftCameraPreset: (preset) => {
+      aircraftCamera.selectPreset(preset, hud.getInspectedOrFallbackATR72Id());
+      hud.syncDomNow();
     },
     onRotate: (fine15Deg) => {
       if (!hud.rotateInspectedIfAny(fine15Deg)) {
@@ -212,6 +271,7 @@ function bootstrap(): void {
   });
   keyboard.init();
   cameraInput.setPanState(keyboard.panState);
+  aircraftCamera.setPanState(keyboard.panState);
 
   let lastTimeMs = performance.now();
   let rafId = 0;
@@ -221,6 +281,8 @@ function bootstrap(): void {
     lastTimeMs = nowMs;
 
     cameraInput.update(dt);
+    aircraftCamera.update(dt);
+    backdrop.update(dt);
     simulation.update(dt);
     construction.update(dt);
     buildingPlacement.update(dt);
@@ -249,6 +311,7 @@ function bootstrap(): void {
     window.cancelAnimationFrame(rafId);
     unsubRoadRebuild();
     keyboard.dispose();
+    aircraftCamera.dispose();
     vehiclePropManager.dispose();
     securityWallManager.dispose();
     watchtowerManager.dispose();
@@ -264,6 +327,7 @@ function bootstrap(): void {
     roadGraph.dispose();
     simulation.dispose();
     cameraInput.dispose();
+    backdrop.dispose();
     sceneManager.dispose();
     eventBus.clear();
   });

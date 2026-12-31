@@ -73,11 +73,58 @@ export const CIVIC_BLAIR_HOUSE_01_SPEC: BuildingSpec = {
   ],
 };
 
+export const CIVIC_AIRPORT_TERMINAL_01_SPEC: BuildingSpec = {
+  id: 'civic_airport_terminal_01',
+  name: 'Airport Terminal',
+  category: 'CIVIC',
+  lotWidth: 96.0,
+  lotDepth: 58.0,
+  buildCost: 4200,
+  residentCapacity: 0,
+  energyLabel: 'Regional & VIP Aviation Hub',
+  drivewayEntries: [
+    {
+      localX: -35.2,
+      localZ: 29.0,
+      width: 8.0,
+      dirX: 0,
+      dirZ: 1,
+      kind: 'driveway',
+      filletRadius: 4.5,
+      markedSlipRoad: true,
+    },
+    { localX: -10.0, localZ: 29.0, width: 4.5, dirX: 0, dirZ: 1, kind: 'driveway' },
+    { localX: 0.0, localZ: 29.0, width: 6.5, dirX: 0, dirZ: 1, kind: 'walkway' },
+    { localX: 10.0, localZ: 29.0, width: 4.5, dirX: 0, dirZ: 1, kind: 'driveway' },
+    {
+      localX: 61.2,
+      localZ: 29.0,
+      width: 8.5,
+      dirX: 0,
+      dirZ: 1,
+      kind: 'driveway',
+      filletRadius: 3.8,
+      markedSlipRoad: true,
+    },
+    {
+      localX: 79.2,
+      localZ: 29.0,
+      width: 7.0,
+      dirX: 0,
+      dirZ: 1,
+      kind: 'driveway',
+      filletRadius: 3.0,
+      markedSlipRoad: true,
+    },
+  ],
+};
+
 export const BUILDING_SPECS: Readonly<Record<string, BuildingSpec>> = {
   urbania_home_01: URBANIA_HOME_01_SPEC,
   civic_town_hall_01: CIVIC_TOWN_HALL_01_SPEC,
   civic_eeob_01: CIVIC_EEOB_01_SPEC,
   civic_blair_house_01: CIVIC_BLAIR_HOUSE_01_SPEC,
+  civic_airport_terminal_01: CIVIC_AIRPORT_TERMINAL_01_SPEC,
 };
 
 export const BUILDING_CATALOG: Readonly<Record<string, BuildingCatalogEntry>> = {
@@ -128,6 +175,18 @@ export const BUILDING_CATALOG: Readonly<Record<string, BuildingCatalogEntry>> = 
     maxLevel: 1,
     baseCapacity: 0,
     serviceRadius: 140,
+  },
+  civic_airport_terminal_01: {
+    id: 'civic_airport_terminal_01',
+    name: 'Airport Terminal',
+    category: 'CIVIC',
+    footprintWidth: 96.0,
+    footprintDepth: 58.0,
+    buildCost: 4200,
+    upkeepPerTick: 65,
+    maxLevel: 1,
+    baseCapacity: 0,
+    serviceRadius: 220,
   },
 };
 

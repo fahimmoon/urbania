@@ -255,7 +255,12 @@ export interface CityMetrics {
 export type VehiclePropType =
   | 'prop_vehicle_beast_01'
   | 'prop_vehicle_suburban_01'
-  | 'prop_vehicle_marine_one_01';
+  | 'prop_vehicle_marine_one_01'
+  | 'prop_aircraft_atr72_01'
+  | 'prop_aircraft_a320_01'
+  | 'prop_aircraft_c130_01'
+  | 'prop_aircraft_private_jet_01'
+  | 'prop_aircraft_charter_01';
 
 export interface PlacedVehiclePropRecord {
   id: string;
@@ -265,6 +270,9 @@ export interface PlacedVehiclePropRecord {
   z: number;
   rotationY: number;
   strobesOn: boolean;
+  enginesOn?: boolean;
+  navLightsOn?: boolean;
+  boardingOpen?: boolean;
 }
 
 export interface CityState {

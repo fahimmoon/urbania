@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { TextureLibrary } from '../assets/TextureLibrary';
 import type { LifecycleModule } from '../core/types';
 import { StylizedMaterialFactory } from '../theme/StylizedMaterialFactory';
@@ -20,13 +21,16 @@ export class SceneManager implements LifecycleModule {
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
   readonly sunLight: THREE.DirectionalLight;
+  readonly rimLight: THREE.DirectionalLight;
   readonly hemiLight: THREE.HemisphereLight;
   readonly groundMesh: THREE.Mesh;
+
+  private readonly envRenderTarget: THREE.WebGLRenderTarget;
 
   private readonly container: HTMLElement;
   private readonly perfOverlayEl: HTMLElement | null;
 
-  private currentDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  private currentDpr = Math.min(window.devicePixelRatio || 1, 1.25);
   private perfVisible = false;
   private loggedInitialPerf = false;
   private frameCount = 0;
@@ -50,61 +54,74 @@ export class SceneManager implements LifecycleModule {
     const materialFactory = new StylizedMaterialFactory(theme);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(theme.atmosphere.horizonFog);
-    this.scene.fog = new THREE.Fog(
-      theme.atmosphere.horizonFog,
-      theme.atmosphere.fogNear,
-      theme.atmosphere.fogFar,
-    );
+    this.scene.background = new THREE.Color('#dcebf5');
+    this.scene.fog = new THREE.Fog('#dcebf5', 220, 620);
 
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
 
-    this.camera = new THREE.PerspectiveCamera(45, width / height, 0.5, 900);
-    this.camera.position.set(68, 58, 68);
-    this.camera.lookAt(0, 0, 0);
+    this.camera = new THREE.PerspectiveCamera(45, width / height, 0.5, 1150);
+    this.camera.position.set(64, 48, 64);
+    this.camera.lookAt(0, 4, 0);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
+      stencil: false,
     });
     this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.setSize(width, height);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = theme.atmosphere.toneMappingExposure;
+    this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
 
+    // Pre-filtered IBL environment via PMREMGenerator + RoomEnvironment (zero extra draw calls)
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    pmrem.compileEquirectangularShader();
+    const roomEnv = new RoomEnvironment();
+    this.envRenderTarget = pmrem.fromScene(roomEnv, 0.04);
+    roomEnv.dispose();
+    pmrem.dispose();
+    this.scene.environment = this.envRenderTarget.texture;
+    this.scene.environmentIntensity = 0.25;
+
     this.hemiLight = new THREE.HemisphereLight(
-      theme.atmosphere.hemiSky,
-      theme.atmosphere.hemiGround,
-      theme.atmosphere.hemiIntensity,
+      0xb8dcff,
+      0x7f9968,
+      0.5,
     );
     this.hemiLight.position.set(0, 80, 0);
     this.scene.add(this.hemiLight);
 
     // Single shadow-casting directional light for the entire city.
     this.sunLight = new THREE.DirectionalLight(
-      theme.atmosphere.sunColor,
-      theme.atmosphere.sunIntensity,
+      0xfff2d6,
+      1.75,
     );
     this.sunLight.position.set(95, 130, 75);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 10;
     this.sunLight.shadow.camera.far = 240;
-    const d = 75;
+    const d = 58;
     this.sunLight.shadow.camera.left = -d;
     this.sunLight.shadow.camera.right = d;
     this.sunLight.shadow.camera.top = d;
     this.sunLight.shadow.camera.bottom = -d;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.045;
+    this.sunLight.shadow.bias = -0.0008;
+    this.sunLight.shadow.normalBias = 0.036;
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
+
+    // Subtle unshadowed cool-sky rim/back fill light for 3-point silhouette separation
+    this.rimLight = new THREE.DirectionalLight(0xcbe2ff, 0.2);
+    this.rimLight.position.set(-85, 65, -90);
+    this.rimLight.castShadow = false;
+    this.scene.add(this.rimLight);
 
     // Seamless painterly meadow buildable ground plane (y = 0).
     const groundGeo = new THREE.PlaneGeometry(512, 512);
@@ -136,7 +153,7 @@ export class SceneManager implements LifecycleModule {
 
   updateShadowTracking(targetX: number, targetZ: number, dt: number, hasActiveMotion = false): void {
     const moved = Math.hypot(targetX - this.lastShadowTargetX, targetZ - this.lastShadowTargetZ);
-    if (moved > 3.0) {
+    if (moved > 4.5) {
       this.lastShadowTargetX = targetX;
       this.lastShadowTargetZ = targetZ;
       this.sunLight.target.position.set(targetX, 0, targetZ);
@@ -147,7 +164,7 @@ export class SceneManager implements LifecycleModule {
 
     if (hasActiveMotion) {
       this.shadowTimerSec += dt;
-      if (this.shadowTimerSec >= 0.2) {
+      if (this.shadowTimerSec >= 1.0) {
         this.shadowTimerSec = 0;
         this.shadowDirty = true;
       }
@@ -193,17 +210,18 @@ export class SceneManager implements LifecycleModule {
     if (this.groundMesh.material instanceof THREE.Material) {
       this.groundMesh.material.dispose();
     }
+    this.envRenderTarget.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
 
   private adaptPixelRatio(elapsedSec: number): void {
-    const maxDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const maxDpr = Math.min(window.devicePixelRatio || 1, 1.25);
     let target = this.currentDpr;
-    if (this.rollingFps < 48) {
+    if (this.rollingFps < 50) {
       this.lowFpsAccumSec += elapsedSec;
-      if (this.lowFpsAccumSec > 2.0 && this.currentDpr > 1.0) {
-        target = this.currentDpr > 1.25 ? 1.25 : 1.0;
+      if (this.lowFpsAccumSec > 1.0 && this.currentDpr > 0.85) {
+        target = this.currentDpr > 1.05 ? 1.0 : 0.85;
         this.lowFpsAccumSec = 0;
       }
     } else {

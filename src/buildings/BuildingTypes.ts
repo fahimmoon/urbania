@@ -10,6 +10,8 @@ export interface DrivewayEntry {
   dirX: number;
   dirZ: number;
   kind?: 'driveway' | 'walkway';
+  filletRadius?: number;
+  markedSlipRoad?: boolean;
 }
 
 export type BuildingRoadEntry = DrivewayEntry;

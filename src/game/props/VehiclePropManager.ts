@@ -8,7 +8,13 @@ import type {
 } from '../../core/types';
 import { sampleSegmentCenterline } from '../../roads/RoadGraph';
 import type { SolidColliderRegistry } from '../collision/SolidColliderRegistry';
+import { createATR72Aircraft } from '../vehicles/ATR72Aircraft';
+import type { AircraftAnimState } from '../vehicles/AircraftShared';
+import { createC130HerculesAircraft } from '../vehicles/C130HerculesAircraft';
+import { createCharterPlaneAircraft } from '../vehicles/CharterPlaneAircraft';
+import { createCodeCAirlinerAircraft } from '../vehicles/CodeCAirlinerAircraft';
 import { createMarineOneHelicopter } from '../vehicles/MarineOneHelicopter';
+import { createPrivateJetAircraft } from '../vehicles/PrivateJetAircraft';
 import { createSecretServiceSuburban } from '../vehicles/SecretServiceSuburban';
 import { createPresidentialLimousine } from '../vehicles/TheBeastLimousine';
 
@@ -21,6 +27,7 @@ export interface VehiclePropSpec {
   halfD: number;
   maxY: number;
   isAircraft: boolean;
+  isFixedWingAircraft?: boolean;
   supportsStrobes: boolean;
 }
 
@@ -58,13 +65,78 @@ export const VEHICLE_PROP_SPECS: Record<VehiclePropType, VehiclePropSpec> = {
     isAircraft: true,
     supportsStrobes: false,
   },
+  prop_aircraft_atr72_01: {
+    id: 'prop_aircraft_atr72_01',
+    label: 'ATR 72 Regional',
+    subtitle: 'Regional • 14.5m',
+    cost: 3200,
+    halfW: 7.7,
+    halfD: 7.25,
+    maxY: 5.05,
+    isAircraft: true,
+    isFixedWingAircraft: true,
+    supportsStrobes: false,
+  },
+  prop_aircraft_a320_01: {
+    id: 'prop_aircraft_a320_01',
+    label: 'A320 Airliner',
+    subtitle: 'Code C • 13.2m',
+    cost: 3800,
+    halfW: 6.16,
+    halfD: 6.6,
+    maxY: 4.55,
+    isAircraft: true,
+    isFixedWingAircraft: true,
+    supportsStrobes: false,
+  },
+  prop_aircraft_c130_01: {
+    id: 'prop_aircraft_c130_01',
+    label: 'C-130 Hercules',
+    subtitle: 'Tactical • 12.4m',
+    cost: 4200,
+    halfW: 8.1,
+    halfD: 6.2,
+    maxY: 5.1,
+    isAircraft: true,
+    isFixedWingAircraft: true,
+    supportsStrobes: false,
+  },
+  prop_aircraft_private_jet_01: {
+    id: 'prop_aircraft_private_jet_01',
+    label: 'Executive Private Jet',
+    subtitle: 'VIP Jet • 11.5m',
+    cost: 2600,
+    halfW: 5.6,
+    halfD: 5.75,
+    maxY: 3.85,
+    isAircraft: true,
+    isFixedWingAircraft: true,
+    supportsStrobes: false,
+  },
+  prop_aircraft_charter_01: {
+    id: 'prop_aircraft_charter_01',
+    label: 'Charter Utility Plane',
+    subtitle: 'Utility • 8.2m',
+    cost: 1400,
+    halfW: 4.8,
+    halfD: 4.1,
+    maxY: 3.1,
+    isAircraft: true,
+    isFixedWingAircraft: true,
+    supportsStrobes: false,
+  },
 };
 
 export function isVehiclePropId(id: string | null | undefined): id is VehiclePropType {
   return (
     id === 'prop_vehicle_beast_01' ||
     id === 'prop_vehicle_suburban_01' ||
-    id === 'prop_vehicle_marine_one_01'
+    id === 'prop_vehicle_marine_one_01' ||
+    id === 'prop_aircraft_atr72_01' ||
+    id === 'prop_aircraft_a320_01' ||
+    id === 'prop_aircraft_c130_01' ||
+    id === 'prop_aircraft_private_jet_01' ||
+    id === 'prop_aircraft_charter_01'
   );
 }
 
@@ -74,8 +146,14 @@ export interface PlacedVehicleProp {
   position: { x: number; y: number; z: number };
   rotationY: number;
   strobesOn: boolean;
+  enginesOn: boolean;
+  navLightsOn: boolean;
+  boardingOpen: boolean;
+  interiorView: boolean;
+  insideCamera: boolean;
   group: THREE.Group;
   updateInstance: (elapsed: number) => void;
+  updateAircraft?: (dt: number, elapsed: number, state: AircraftAnimState) => void;
   strobeRedMeshes?: THREE.Mesh[];
   strobeBlueMeshes?: THREE.Mesh[];
 }
@@ -221,7 +299,11 @@ export class VehiclePropManager implements LifecycleModule {
       targetRotY = roadSnap.heading + this.flipOffset;
     }
 
-    const surfaceY = !spec.isAircraft && onRoad ? ROAD_ASPHALT_TOP_Y : 0;
+    const surfaceY = !spec.isAircraft && onRoad
+      ? ROAD_ASPHALT_TOP_Y
+      : spec.isAircraft && this.solidRegistry.overlapsAnyLot2D(cursor.x, cursor.z, targetRotY, 0.5, 0.5)
+        ? 0.21
+        : 0;
 
     this.previewPos.x = cursor.x;
     this.previewPos.y = surfaceY;
@@ -281,6 +363,9 @@ export class VehiclePropManager implements LifecycleModule {
       z: this.previewPos.z,
       rotationY: this.previewRotY,
       strobesOn: false,
+      enginesOn: false,
+      navLightsOn: false,
+      boardingOpen: false,
     };
 
     if (!this.state.placedVehicles) {
@@ -317,6 +402,52 @@ export class VehiclePropManager implements LifecycleModule {
     }
     this.syncRecord(vp);
     return vp.strobesOn;
+  }
+
+  toggleEngines(id: string): boolean {
+    const vp = this.vehicles.find((v) => v.id === id);
+    if (!vp || !VEHICLE_PROP_SPECS[vp.type].isFixedWingAircraft) return false;
+    vp.enginesOn = !vp.enginesOn;
+    this.syncRecord(vp);
+    return vp.enginesOn;
+  }
+
+  toggleNavLights(id: string): boolean {
+    const vp = this.vehicles.find((v) => v.id === id);
+    if (!vp || !VEHICLE_PROP_SPECS[vp.type].isFixedWingAircraft) return false;
+    vp.navLightsOn = !vp.navLightsOn;
+    this.syncRecord(vp);
+    return vp.navLightsOn;
+  }
+
+  toggleBoarding(id: string): boolean {
+    const vp = this.vehicles.find((v) => v.id === id);
+    if (!vp || !VEHICLE_PROP_SPECS[vp.type].isFixedWingAircraft) return false;
+    vp.boardingOpen = !vp.boardingOpen;
+    this.syncRecord(vp);
+    return vp.boardingOpen;
+  }
+
+  toggleInteriorView(id: string): boolean {
+    const vp = this.vehicles.find((v) => v.id === id);
+    if (!vp || vp.type !== 'prop_aircraft_atr72_01') return false;
+    vp.interiorView = !vp.interiorView;
+    return vp.interiorView;
+  }
+
+  setInsideCamera(id: string | null): void {
+    for (let i = 0; i < this.vehicles.length; i++) {
+      const vp = this.vehicles[i]!;
+      vp.insideCamera = id !== null && vp.id === id;
+    }
+  }
+
+  getLatestATR72(): PlacedVehicleProp | null {
+    for (let i = this.vehicles.length - 1; i >= 0; i--) {
+      const vp = this.vehicles[i]!;
+      if (vp.type === 'prop_aircraft_atr72_01') return vp;
+    }
+    return null;
   }
 
   findAtPoint(worldPos: Vec2): PlacedVehicleProp | null {
@@ -377,7 +508,15 @@ export class VehiclePropManager implements LifecycleModule {
         vp.group.rotation.y += diff * rotAlpha;
       }
 
-      if (vp.type === 'prop_vehicle_marine_one_01') {
+      if (vp.updateAircraft) {
+        vp.updateAircraft(clampedDt, this.elapsed, {
+          enginesOn: vp.enginesOn,
+          navLightsOn: vp.navLightsOn,
+          boardingOpen: vp.boardingOpen,
+          interiorView: vp.interiorView,
+          insideCamera: vp.insideCamera,
+        });
+      } else if (vp.type === 'prop_vehicle_marine_one_01') {
         vp.updateInstance(this.elapsed);
       } else if (vp.strobesOn) {
         if (vp.strobeRedMeshes) {
@@ -480,8 +619,14 @@ export class VehiclePropManager implements LifecycleModule {
       position: { x: rec.x, y: rec.y, z: rec.z },
       rotationY: rec.rotationY,
       strobesOn: rec.strobesOn,
+      enginesOn: rec.enginesOn ?? false,
+      navLightsOn: rec.navLightsOn ?? false,
+      boardingOpen: rec.boardingOpen ?? false,
+      interiorView: false,
+      insideCamera: false,
       group: built.group,
       updateInstance: built.update,
+      updateAircraft: built.updateAircraft,
       strobeRedMeshes,
       strobeBlueMeshes,
     };
@@ -493,6 +638,7 @@ export class VehiclePropManager implements LifecycleModule {
   private createVehicleModel(type: VehiclePropType): {
     group: THREE.Group;
     update: (elapsed: number) => void;
+    updateAircraft?: (dt: number, elapsed: number, state: AircraftAnimState) => void;
   } {
     if (type === 'prop_vehicle_beast_01') {
       const inst = createPresidentialLimousine();
@@ -501,6 +647,26 @@ export class VehiclePropManager implements LifecycleModule {
     if (type === 'prop_vehicle_suburban_01') {
       const inst = createSecretServiceSuburban({ enableEcmRoof: true, enableStrobes: false });
       return { group: inst.group, update: (t) => inst.update(t, false) };
+    }
+    if (type === 'prop_aircraft_atr72_01') {
+      const inst = createATR72Aircraft();
+      return { group: inst.group, update: () => {}, updateAircraft: inst.update };
+    }
+    if (type === 'prop_aircraft_a320_01') {
+      const inst = createCodeCAirlinerAircraft();
+      return { group: inst.group, update: () => {}, updateAircraft: inst.update };
+    }
+    if (type === 'prop_aircraft_c130_01') {
+      const inst = createC130HerculesAircraft();
+      return { group: inst.group, update: () => {}, updateAircraft: inst.update };
+    }
+    if (type === 'prop_aircraft_private_jet_01') {
+      const inst = createPrivateJetAircraft();
+      return { group: inst.group, update: () => {}, updateAircraft: inst.update };
+    }
+    if (type === 'prop_aircraft_charter_01') {
+      const inst = createCharterPlaneAircraft();
+      return { group: inst.group, update: () => {}, updateAircraft: inst.update };
     }
     const inst = createMarineOneHelicopter({ includeMarineSentry: false });
     return { group: inst.group, update: (t) => inst.update(t) };
@@ -551,7 +717,7 @@ export class VehiclePropManager implements LifecycleModule {
   }
 
   private checkValid(pos: Vec2, rotY: number, spec: VehiclePropSpec): boolean {
-    if (this.solidRegistry.overlapsAnyLot2D(pos.x, pos.z, rotY, spec.halfW, spec.halfD)) {
+    if (this.solidRegistry.overlapsAnyBox2D(pos.x, pos.z, rotY, spec.halfW, spec.halfD)) {
       return false;
     }
     if (this.solidRegistry.containsPoint2D(pos.x, pos.z, Math.min(spec.halfW, spec.halfD))) {
@@ -650,6 +816,9 @@ export class VehiclePropManager implements LifecycleModule {
       z: vp.position.z,
       rotationY: vp.rotationY,
       strobesOn: vp.strobesOn,
+      enginesOn: vp.enginesOn,
+      navLightsOn: vp.navLightsOn,
+      boardingOpen: vp.boardingOpen,
     };
   }
 }

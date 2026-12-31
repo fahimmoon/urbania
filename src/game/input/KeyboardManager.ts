@@ -17,6 +17,8 @@ export interface KeyboardManagerCallbacks {
   onToggleShortcutsHelp: () => void;
   onInfoViewsToggle: () => void;
   onStepFloor?: (delta: -1 | 1) => void;
+  isAircraftCameraKeysActive?: () => boolean;
+  onAircraftCameraPreset?: (preset: 1 | 2 | 3 | 4 | 5) => void;
   isBuildMode: () => boolean;
   onBuildOrbitRotate: (dir: -1 | 1) => void;
 }
@@ -122,6 +124,14 @@ export class KeyboardManager implements LifecycleModule {
     if (key === 'd' || code === 'ArrowRight') {
       this.panState.right = true;
       return;
+    }
+
+    // Aircraft multi-camera presets (1-5) take priority when an ATR-72 session/inspection is active
+    if (key >= '1' && key <= '5') {
+      if (this.cb.isAircraftCameraKeysActive?.()) {
+        this.cb.onAircraftCameraPreset?.(Number(key) as 1 | 2 | 3 | 4 | 5);
+        return;
+      }
     }
 
     // Build Trays (1-5)

@@ -142,6 +142,32 @@ export class SolidColliderRegistry {
       sinY,
     });
 
+    if (building.specId === 'civic_airport_terminal_01') {
+      // Register ONLY the terminal hall + rear concourse as solid 3D boxes so aircraft
+      // can park freely on the airside apron, taxiways, and runway!
+      const boxes: Array<{ lx: number; lz: number; hw: number; hd: number; maxY: number }> = [
+        { lx: 0, lz: 17.5, hw: 23.2, hd: 5.8, maxY: 14.2 },
+        { lx: 0, lz: 8.0, hw: 21.6, hd: 3.6, maxY: 7.6 },
+      ];
+      for (let i = 0; i < boxes.length; i++) {
+        const spec = boxes[i]!;
+        this.boxes.push({
+          id: `${building.id}_term_${i}`,
+          buildingId: building.id,
+          cx: building.position.x + spec.lx * cosY + spec.lz * sinY,
+          cz: building.position.z - spec.lx * sinY + spec.lz * cosY,
+          halfW: spec.hw,
+          halfD: spec.hd,
+          minY: 0,
+          maxY: spec.maxY,
+          cosY,
+          sinY,
+          cameraSolid: true,
+        });
+      }
+      return;
+    }
+
     if (building.specId === 'civic_blair_house_01') {
       this.boxes.push({
         id: `${building.id}_blair_main`,
@@ -292,6 +318,42 @@ export class SolidColliderRegistry {
         }
       }
     }
+  }
+
+  /**
+   * 2D SAT overlap test against all registered solid 3D boxes (walls/buildings).
+   */
+  overlapsAnyBox2D(
+    cx: number,
+    cz: number,
+    rotY: number,
+    halfW: number,
+    halfD: number,
+  ): boolean {
+    const cosA = Math.cos(rotY);
+    const sinA = Math.sin(rotY);
+    for (let i = 0; i < this.boxes.length; i++) {
+      const box = this.boxes[i]!;
+      if (
+        satOverlap2D(
+          cx,
+          cz,
+          cosA,
+          sinA,
+          halfW,
+          halfD,
+          box.cx,
+          box.cz,
+          box.cosY,
+          box.sinY,
+          box.halfW,
+          box.halfD,
+        )
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /**

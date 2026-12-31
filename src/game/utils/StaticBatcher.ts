@@ -1,18 +1,30 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-function getCanonicalMaterialKey(mat: THREE.Material, castShadow: boolean): string {
-  const m = mat as THREE.MeshStandardMaterial;
+function getCanonicalMaterialKey(
+  mat: THREE.Material,
+  castShadow: boolean,
+  receiveShadow: boolean,
+): string {
+  const m = mat as THREE.MeshPhysicalMaterial;
   const color = m.color ? m.color.getHexString() : 'none';
   const emissive = m.emissive ? m.emissive.getHexString() : '000000';
   const ei = m.emissiveIntensity !== undefined ? m.emissiveIntensity.toFixed(2) : '0';
   const rough = m.roughness !== undefined ? m.roughness.toFixed(2) : '1';
   const metal = m.metalness !== undefined ? m.metalness.toFixed(2) : '0';
+  const cc = m.clearcoat !== undefined ? m.clearcoat.toFixed(2) : '0';
   const op = m.opacity !== undefined ? m.opacity.toFixed(2) : '1';
+  const at = m.alphaTest !== undefined ? m.alphaTest.toFixed(2) : '0';
   const trans = m.transparent ? '1' : '0';
   const dw = m.depthWrite ? '1' : '0';
+  const po = m.polygonOffset ? `${m.polygonOffsetFactor}_${m.polygonOffsetUnits}` : '0';
   const mapId = m.map ? m.map.uuid : '';
-  return `${color}|${emissive}|${ei}|${rough}|${metal}|${op}|${trans}|${dw}|${m.side}|${castShadow ? '1' : '0'}|${mapId}`;
+  const bumpId = m.bumpMap ? m.bumpMap.uuid : '';
+  const roughId = m.roughnessMap ? m.roughnessMap.uuid : '';
+  const metalId = m.metalnessMap ? m.metalnessMap.uuid : '';
+  const emId = m.emissiveMap ? m.emissiveMap.uuid : '';
+  const alphaId = m.alphaMap ? m.alphaMap.uuid : '';
+  return `${m.type}|${color}|${emissive}|${ei}|${rough}|${metal}|${cc}|${op}|${at}|${trans}|${dw}|${po}|${m.side}|${castShadow ? '1' : '0'}|${receiveShadow ? '1' : '0'}|${mapId}|${bumpId}|${roughId}|${metalId}|${emId}|${alphaId}`;
 }
 
 /**
@@ -34,7 +46,7 @@ export function optimizeStaticGroup(root: THREE.Group): THREE.Group {
     if (obj instanceof THREE.InstancedMesh) return;
 
     if (obj instanceof THREE.Mesh && obj.geometry && !Array.isArray(obj.material)) {
-      const key = getCanonicalMaterialKey(obj.material, obj.castShadow);
+      const key = getCanonicalMaterialKey(obj.material, obj.castShadow, obj.receiveShadow);
       let bucket = meshBuckets.get(key);
       if (!bucket) {
         bucket = { material: obj.material, meshes: [] };

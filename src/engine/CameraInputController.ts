@@ -43,6 +43,7 @@ export interface CameraInputOptions {
 }
 
 const CLICK_DRAG_THRESHOLD_PX = 5;
+const TOUCH_CLICK_DRAG_THRESHOLD_PX = 14;
 const GHOST_MAX_VERTS = 128 * 6;
 const GHOST_CHEVRON_MAX_VERTS = 64 * 6;
 const GHOST_Y = 0.145;
@@ -83,6 +84,7 @@ export class CameraInputController implements LifecycleModule {
   private pointerDownX = 0;
   private pointerDownY = 0;
   private isPointerDownOnCanvas = false;
+  private readonly activeTouchIds = new Set<number>();
   private hasPendingPointerMove = false;
   private pendingPointerClientX = 0;
   private pendingPointerClientY = 0;
@@ -108,11 +110,16 @@ export class CameraInputController implements LifecycleModule {
   private readonly onPointerDownBound = (e: PointerEvent) => this.handlePointerDown(e);
   private readonly onPointerMoveBound = (e: PointerEvent) => this.handlePointerMove(e);
   private readonly onPointerUpBound = (e: PointerEvent) => this.handlePointerUp(e);
+  private readonly onPointerCancelBound = (e: PointerEvent) => {
+    this.activeTouchIds.delete(e.pointerId);
+    this.isPointerDownOnCanvas = false;
+  };
   private readonly onContextMenuBound = (e: MouseEvent) => this.handleContextMenu(e);
   private keyQDown = false;
   private keyEDown = false;
   private panState: PanKeyState | null = null;
   private centeringCamera = false;
+  private externalCameraActiveCheck: (() => boolean) | null = null;
 
   private unsubToolChanged: (() => void) | null = null;
   private unsubDrawOpts: (() => void) | null = null;
@@ -226,6 +233,7 @@ export class CameraInputController implements LifecycleModule {
     this.domElement.addEventListener('pointerdown', this.onPointerDownBound);
     this.domElement.addEventListener('pointermove', this.onPointerMoveBound);
     this.domElement.addEventListener('pointerup', this.onPointerUpBound);
+    this.domElement.addEventListener('pointercancel', this.onPointerCancelBound);
     this.domElement.addEventListener('contextmenu', this.onContextMenuBound);
 
     this.unsubToolChanged = this.eventBus.on('tool:changed', ({ toolMode }) => {
@@ -242,6 +250,10 @@ export class CameraInputController implements LifecycleModule {
 
   setPanState(pan: PanKeyState | null): void {
     this.panState = pan;
+  }
+
+  setExternalCameraActiveCheck(fn: (() => boolean) | null): void {
+    this.externalCameraActiveCheck = fn;
   }
 
   setOrbitKey(dir: -1 | 1, down: boolean): void {
@@ -294,6 +306,10 @@ export class CameraInputController implements LifecycleModule {
 
   update(dt: number): void {
     const clampedDt = Math.min(dt, 0.05);
+    if (this.externalCameraActiveCheck?.()) {
+      this.hasPendingPointerMove = false;
+      return;
+    }
     if (this.centeringCamera) {
       const alpha = 1 - Math.exp(-8 * clampedDt);
       this.controls.target.x += (0 - this.controls.target.x) * alpha;
@@ -361,6 +377,7 @@ export class CameraInputController implements LifecycleModule {
     this.domElement.removeEventListener('pointerdown', this.onPointerDownBound);
     this.domElement.removeEventListener('pointermove', this.onPointerMoveBound);
     this.domElement.removeEventListener('pointerup', this.onPointerUpBound);
+    this.domElement.removeEventListener('pointercancel', this.onPointerCancelBound);
     this.domElement.removeEventListener('contextmenu', this.onContextMenuBound);
 
     this.unsubToolChanged?.();
@@ -428,6 +445,7 @@ export class CameraInputController implements LifecycleModule {
   }
 
   private handleContextMenu(event: MouseEvent): void {
+    if (this.externalCameraActiveCheck?.()) return;
     if (this.toolMode !== 'hand') {
       event.preventDefault();
       this.setToolMode('hand');
@@ -443,16 +461,31 @@ export class CameraInputController implements LifecycleModule {
   }
 
   private handlePointerDown(event: PointerEvent): void {
-    if (event.target !== this.domElement || event.button !== 0) {
+    if (this.externalCameraActiveCheck?.()) {
+      this.isPointerDownOnCanvas = false;
+      return;
+    }
+    if (event.pointerType === 'touch') {
+      this.activeTouchIds.add(event.pointerId);
+      if (this.activeTouchIds.size > 1) {
+        this.isPointerDownOnCanvas = false;
+        return;
+      }
+    }
+    if (event.target !== this.domElement || (event.pointerType !== 'touch' && event.button !== 0)) {
       this.isPointerDownOnCanvas = false;
       return;
     }
     this.isPointerDownOnCanvas = true;
     this.pointerDownX = event.clientX;
     this.pointerDownY = event.clientY;
+    if (event.pointerType === 'touch' && (this.toolMode === 'build' || this.toolMode === 'road')) {
+      this.processPointerMove(event.clientX, event.clientY, false);
+    }
   }
 
   private handlePointerMove(event: PointerEvent): void {
+    if (this.externalCameraActiveCheck?.()) return;
     // Default 'hand' mode performs ZERO raycasts on pointermove.
     if (this.toolMode !== 'road' && this.toolMode !== 'bulldoze' && this.toolMode !== 'build') {
       return;
@@ -599,7 +632,22 @@ export class CameraInputController implements LifecycleModule {
   }
 
   private handlePointerUp(event: PointerEvent): void {
-    if (!this.isPointerDownOnCanvas || event.target !== this.domElement || event.button !== 0) {
+    if (this.externalCameraActiveCheck?.()) {
+      this.isPointerDownOnCanvas = false;
+      if (event.pointerType === 'touch') {
+        this.activeTouchIds.delete(event.pointerId);
+      }
+      return;
+    }
+    const isTouch = event.pointerType === 'touch';
+    if (isTouch) {
+      this.activeTouchIds.delete(event.pointerId);
+    }
+    if (
+      !this.isPointerDownOnCanvas ||
+      event.target !== this.domElement ||
+      (!isTouch && event.button !== 0)
+    ) {
       this.isPointerDownOnCanvas = false;
       return;
     }
@@ -607,12 +655,17 @@ export class CameraInputController implements LifecycleModule {
 
     const dx = event.clientX - this.pointerDownX;
     const dy = event.clientY - this.pointerDownY;
-    if (Math.hypot(dx, dy) >= CLICK_DRAG_THRESHOLD_PX) {
+    const threshold = isTouch ? TOUCH_CLICK_DRAG_THRESHOLD_PX : CLICK_DRAG_THRESHOLD_PX;
+    if (Math.hypot(dx, dy) >= threshold) {
       return;
     }
 
     if (this.toolMode === 'hand') {
       return;
+    }
+
+    if (isTouch && this.toolMode === 'build') {
+      this.processPointerMove(event.clientX, event.clientY, false);
     }
 
     if (!this.raycastGroundPlane(event.clientX, event.clientY, ScratchMath.v3b)) {

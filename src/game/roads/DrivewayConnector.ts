@@ -37,6 +37,8 @@ export class DrivewayConnector {
 
   private readonly asphaltMat: THREE.MeshStandardMaterial;
   private readonly curbMat: THREE.MeshStandardMaterial;
+  private readonly whiteLineMat: THREE.MeshStandardMaterial;
+  private readonly yellowLineMat: THREE.MeshStandardMaterial;
   private readonly inkMat: THREE.LineBasicMaterial;
 
   constructor(parentScene: THREE.Scene) {
@@ -55,6 +57,22 @@ export class DrivewayConnector {
       color: 0xddd6c8,
       roughness: 0.88,
       metalness: 0.02,
+    });
+    this.whiteLineMat = new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.78,
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    });
+    this.yellowLineMat = new THREE.MeshStandardMaterial({
+      color: 0xeab308,
+      roughness: 0.74,
+      metalness: 0.02,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
     });
     this.inkMat = new THREE.LineBasicMaterial({
       color: 0x2c2824,
@@ -82,6 +100,8 @@ export class DrivewayConnector {
     const rawGroup = new THREE.Group();
     const asphaltPos: number[] = [];
     const curbPos: number[] = [];
+    const whiteLinePos: number[] = [];
+    const yellowLinePos: number[] = [];
     const inkPositions: number[] = [];
 
     // Pre-sample road segments once for fast closest-point queries
@@ -235,13 +255,15 @@ export class DrivewayConnector {
 
         const overlapIntoRoad = distToRoadEdge + 0.25;
         const totalLen = overlapIntoRoad - overlapIntoGate;
+        const hasFillet = (entry.filletRadius ?? 0) > 0.6;
+        const flareExtra = hasFillet ? entry.filletRadius! : 0.55;
 
         this.aprons.push({
           centerX: gx + fwdX * (overlapIntoGate + totalLen * 0.5),
           centerZ: gz + fwdZ * (overlapIntoGate + totalLen * 0.5),
           dirX: fwdX,
           dirZ: fwdZ,
-          halfWidth: halfW + 0.25,
+          halfWidth: halfW + (hasFillet ? flareExtra : 0.25),
           length: totalLen,
           roadSegmentId: bestSegId,
           chunkKey: bestChunkKey,
@@ -255,8 +277,10 @@ export class DrivewayConnector {
 
         // Keep apron strictly above sidewalk (SIDEWALK_Y + 0.014) across the entire sidewalk width,
         // then drop cleanly onto the road carriageway outside the curb line.
-        const flareStart = Math.max(distToSidewalkOuter, distToRoadEdge - 0.55);
-        const flareExtra = 0.55;
+        const flareStart = Math.max(
+          distToSidewalkOuter,
+          distToRoadEdge - (hasFillet ? flareExtra : 0.55),
+        );
         const sStations = [
           { s: overlapIntoGate, y: 0.062, hw: halfW },
           ...(distToSidewalkOuter > 0.08
@@ -265,8 +289,10 @@ export class DrivewayConnector {
           ...(flareStart > distToSidewalkOuter + 0.05
             ? [{ s: flareStart, y: SIDEWALK_Y + 0.014, hw: halfW }]
             : []),
-          { s: distToRoadEdge, y: SIDEWALK_Y + 0.014, hw: halfW + flareExtra },
-          { s: overlapIntoRoad, y: ASPHALT_Y + 0.01, hw: halfW + flareExtra },
+          ...(hasFillet
+            ? [{ s: distToRoadEdge, y: ASPHALT_Y + 0.008, hw: halfW }]
+            : [{ s: distToRoadEdge, y: SIDEWALK_Y + 0.014, hw: halfW + flareExtra }]),
+          { s: overlapIntoRoad, y: ASPHALT_Y + 0.005, hw: hasFillet ? halfW : halfW + flareExtra },
         ];
 
         for (let i = 0; i < sStations.length - 1; i++) {
@@ -281,36 +307,100 @@ export class DrivewayConnector {
 
         // Sloped cream-stone curb returns flanking the apron across the sidewalk
         const curbW = 0.22;
-        const curbStartS = Math.max(overlapIntoGate, distToSidewalkOuter - 0.1);
-        const curbMidS = flareStart;
-        const curbEndS = distToRoadEdge;
-        const curbStartY = distToSidewalkOuter > 0.08 ? SIDEWALK_Y + 0.015 : SIDEWALK_Y + 0.015;
-        const curbMidY = SIDEWALK_Y + 0.014;
-        const curbEndY = ASPHALT_Y + 0.012;
+        if (hasFillet) {
+          // Smooth multi-segment quarter-circle asphalt turnout fillets + curved curb returns
+          const arcSteps = 10;
+          const sFilletStart = Math.max(overlapIntoGate, distToRoadEdge - flareExtra);
+          const R = Math.max(0.8, distToRoadEdge - sFilletStart);
+          const yFillet = ASPHALT_Y + 0.008;
+          for (const side of [-1, 1] as const) {
+            const innerPt = pt(sFilletStart, side * halfW, yFillet);
+            const roadCorner = pt(distToRoadEdge, side * halfW, yFillet);
+            for (let i = 0; i < arcSteps; i++) {
+              const t0 = (i / arcSteps) * (Math.PI * 0.5);
+              const t1 = ((i + 1) / arcSteps) * (Math.PI * 0.5);
+              const s0 = sFilletStart + R * Math.sin(t0);
+              const r0 = side * (halfW + R * (1 - Math.cos(t0)));
+              const s1 = sFilletStart + R * Math.sin(t1);
+              const r1 = side * (halfW + R * (1 - Math.cos(t1)));
+              const a0 = pt(s0, r0, yFillet);
+              const a1 = pt(s1, r1, yFillet);
+              if (side > 0) {
+                pushQuadCCW(asphaltPos, roadCorner, a0, a1, roadCorner);
+              } else {
+                pushQuadCCW(asphaltPos, roadCorner, a1, a0, roadCorner);
+              }
 
-        for (const side of [-1, 1]) {
-          const c0In = pt(curbStartS, side * halfW, curbStartY);
-          const c0Out = pt(curbStartS, side * (halfW + curbW), curbStartY);
-          const c1In = pt(curbMidS, side * halfW, curbMidY);
-          const c1Out = pt(curbMidS, side * (halfW + curbW), curbMidY);
-          const c2In = pt(curbEndS, side * (halfW + flareExtra), curbEndY);
-          const c2Out = pt(curbEndS, side * (halfW + flareExtra + curbW), curbEndY);
-
-          if (side > 0) {
-            pushQuadCCW(curbPos, c0In, c0Out, c1Out, c1In);
-            pushQuadCCW(curbPos, c1In, c1Out, c2Out, c2In);
-          } else {
-            pushQuadCCW(curbPos, c0Out, c0In, c1In, c1Out);
-            pushQuadCCW(curbPos, c1Out, c1In, c2In, c2Out);
+              // Curved raised concrete curb return
+              const o0 = pt(s0, r0 + side * curbW, SIDEWALK_Y + 0.015);
+              const o1 = pt(s1, r1 + side * curbW, SIDEWALK_Y + 0.015);
+              if (side > 0) {
+                pushQuadCCW(curbPos, a0, o0, o1, a1);
+              } else {
+                pushQuadCCW(curbPos, o0, a0, a1, o1);
+              }
+              pushLine(inkPositions, a0, a1);
+              pushLine(inkPositions, o0, o1);
+            }
+            pushLine(inkPositions, innerPt, pt(sFilletStart, side * (halfW + curbW), SIDEWALK_Y + 0.015));
           }
+        } else {
+          const curbStartS = Math.max(overlapIntoGate, distToSidewalkOuter - 0.1);
+          const curbMidS = flareStart;
+          const curbEndS = distToRoadEdge;
+          const curbStartY = SIDEWALK_Y + 0.015;
+          const curbMidY = SIDEWALK_Y + 0.014;
+          const curbEndY = ASPHALT_Y + 0.012;
 
-          // Ink outline along the curb return edges
-          pushLine(inkPositions, c0In, c1In);
-          pushLine(inkPositions, c1In, c2In);
-          pushLine(inkPositions, c0Out, c1Out);
-          pushLine(inkPositions, c1Out, c2Out);
-          pushLine(inkPositions, c0In, c0Out);
-          pushLine(inkPositions, c2In, c2Out);
+          for (const side of [-1, 1]) {
+            const c0In = pt(curbStartS, side * halfW, curbStartY);
+            const c0Out = pt(curbStartS, side * (halfW + curbW), curbStartY);
+            const c1In = pt(curbMidS, side * halfW, curbMidY);
+            const c1Out = pt(curbMidS, side * (halfW + curbW), curbMidY);
+            const c2In = pt(curbEndS, side * (halfW + flareExtra), curbEndY);
+            const c2Out = pt(curbEndS, side * (halfW + flareExtra + curbW), curbEndY);
+
+            if (side > 0) {
+              pushQuadCCW(curbPos, c0In, c0Out, c1Out, c1In);
+              pushQuadCCW(curbPos, c1In, c1Out, c2Out, c2In);
+            } else {
+              pushQuadCCW(curbPos, c0Out, c0In, c1In, c1Out);
+              pushQuadCCW(curbPos, c1Out, c1In, c2In, c2Out);
+            }
+
+            pushLine(inkPositions, c0In, c1In);
+            pushLine(inkPositions, c1In, c2In);
+            pushLine(inkPositions, c0Out, c1Out);
+            pushLine(inkPositions, c1Out, c2Out);
+            pushLine(inkPositions, c0In, c0Out);
+            pushLine(inkPositions, c2In, c2Out);
+          }
+        }
+
+        // Solid white edge lines + dashed yellow centerline for VIP marked slip-roads
+        if (entry.markedSlipRoad) {
+          const lineY = Math.max(SIDEWALK_Y + 0.018, ASPHALT_Y + 0.016);
+          const sEnd = distToRoadEdge - 0.5;
+          for (const side of [-1, 1] as const) {
+            const rOff = side * (halfW - 0.34);
+            pushQuadCCW(
+              whiteLinePos,
+              pt(overlapIntoGate, rOff - 0.07, lineY),
+              pt(overlapIntoGate, rOff + 0.07, lineY),
+              pt(sEnd, rOff + 0.07, lineY),
+              pt(sEnd, rOff - 0.07, lineY),
+            );
+          }
+          for (let s = overlapIntoGate + 0.4; s < sEnd; s += 2.7) {
+            const segEnd = Math.min(s + 1.5, sEnd);
+            pushQuadCCW(
+              yellowLinePos,
+              pt(s, -0.07, lineY),
+              pt(s, 0.07, lineY),
+              pt(segEnd, 0.07, lineY),
+              pt(segEnd, -0.07, lineY),
+            );
+          }
         }
       }
     }
@@ -330,6 +420,26 @@ export class DrivewayConnector {
       geo.setAttribute('position', new THREE.Float32BufferAttribute(curbPos, 3));
       geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, this.curbMat);
+      mesh.receiveShadow = true;
+      mesh.castShadow = false;
+      rawGroup.add(mesh);
+    }
+
+    if (whiteLinePos.length > 0) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(whiteLinePos, 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, this.whiteLineMat);
+      mesh.receiveShadow = true;
+      mesh.castShadow = false;
+      rawGroup.add(mesh);
+    }
+
+    if (yellowLinePos.length > 0) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(yellowLinePos, 3));
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, this.yellowLineMat);
       mesh.receiveShadow = true;
       mesh.castShadow = false;
       rawGroup.add(mesh);
@@ -395,6 +505,8 @@ export class DrivewayConnector {
     this.group.removeFromParent();
     this.asphaltMat.dispose();
     this.curbMat.dispose();
+    this.whiteLineMat.dispose();
+    this.yellowLineMat.dispose();
     this.inkMat.dispose();
     this.aprons.length = 0;
   }

@@ -354,7 +354,7 @@ export class TextureLibrary {
         return nx0 + (nx1 - nx0) * sy;
       };
 
-      // Palette RGBs: #7ea960 (126,169,96), #8ab86b (138,184,107), #96c274 (150,194,116)
+      // Palette RGBs: #729958 (114,153,88), #7ea664 (126,166,100), #8cb370 (140,179,112)
       for (let y = 0; y < size; y++) {
         const v = y / size;
         for (let x = 0; x < size; x++) {
@@ -372,14 +372,14 @@ export class TextureLibrary {
           let b: number;
           if (n < 0.5) {
             const t = n * 2;
-            r = 126 + (138 - 126) * t;
-            g = 169 + (184 - 169) * t;
-            b = 96 + (107 - 96) * t;
+            r = 114 + (126 - 114) * t;
+            g = 153 + (166 - 153) * t;
+            b = 88 + (100 - 88) * t;
           } else {
             const t = (n - 0.5) * 2;
-            r = 138 + (150 - 138) * t;
-            g = 184 + (194 - 184) * t;
-            b = 107 + (116 - 107) * t;
+            r = 126 + (140 - 126) * t;
+            g = 166 + (179 - 166) * t;
+            b = 100 + (112 - 100) * t;
           }
 
           const idx = (y * size + x) * 4;

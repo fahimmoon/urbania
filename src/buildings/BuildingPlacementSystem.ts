@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { BUILDING_SPECS, URBANIA_HOME_01_SPEC } from '../assets/buildings';
 import type { CityState, LifecycleModule, Vec2 } from '../core/types';
+import {
+  createAirportTerminalBuilding,
+  type AirportTerminalController,
+} from '../game/buildings/AirportTerminalBuilding';
 import { createBlairHouseBuilding } from '../game/buildings/BlairHouseBuilding';
 import { createEisenhowerBuilding } from '../game/buildings/EisenhowerBuilding';
 import type { SolidColliderRegistry } from '../game/collision/SolidColliderRegistry';
@@ -175,6 +179,10 @@ export class BuildingPlacementSystem implements LifecycleModule {
       if (onUpdate) {
         onUpdate(this.animClock);
       }
+      const termCtrl = b.rootGroup.userData['terminalController'] as AirportTerminalController | undefined;
+      if (termCtrl) {
+        termCtrl.update(clampedDt);
+      }
     }
   }
 
@@ -343,7 +351,9 @@ export class BuildingPlacementSystem implements LifecycleModule {
           ? createEisenhowerBuilding().group
           : spec.id === 'civic_blair_house_01'
             ? createBlairHouseBuilding().group
-            : createModernSteppedHome(URBANIA_THEME);
+            : spec.id === 'civic_airport_terminal_01'
+              ? createAirportTerminalBuilding().group
+              : createModernSteppedHome(URBANIA_THEME);
     rootGroup.position.set(this.previewPos.x, 0, this.previewPos.z);
     rootGroup.rotation.y = this.previewRotY;
     this.buildingsGroup.add(rootGroup);
@@ -362,7 +372,8 @@ export class BuildingPlacementSystem implements LifecycleModule {
       constructionDurationSec:
         spec.id === 'civic_town_hall_01' ||
         spec.id === 'civic_eeob_01' ||
-        spec.id === 'civic_blair_house_01'
+        spec.id === 'civic_blair_house_01' ||
+        spec.id === 'civic_airport_terminal_01'
           ? 5.6
           : 5.0,
       residents: 0,
